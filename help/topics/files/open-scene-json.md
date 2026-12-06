@@ -21,6 +21,10 @@ Unsupported elements currently appear as labelled rectangles. Groups, connectors
 
 Choose [Save As](cmd:file.save_as) to give the new drawing a file. The default is `.diacraft`. The imported source has no save baseline and is never written by Save. A refused import keeps your current drawing, its changes and its undo history.
 
+## Use the command line
+
+Use `diacraft-cli convert scene.json --out drawing.diacraft` to write a native drawing. A `.vsdx` or `.odg` target also works. Use `diacraft-cli export scene.json --out page.svg` for a picture; PNG and PDF are available too. The result keeps the import notes so you can review approximations before using the output.
+
 ## Revision
 
 | Date | Change |

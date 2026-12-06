@@ -620,10 +620,17 @@ escaped first, so that a control character in it does not reach a terminal.
 - `DIACRAFT_CONFIG_DIR`: the folder of the settings in place of the platform's (`~/.config/diacraft` on Linux, `~/Library/Application Support/diacraft` on macOS, `%APPDATA%\diacraft` on Windows). Set but empty it does what `DIACRAFT_NO_PREFS` does.
 - What is wrong with the settings (a file that is broken, too big, not text or from a newer build, a folder that cannot be written) is said once on standard error, one `diacraft-cli: ...` line each, and the command goes on with the defaults or the file's values. A file that cannot be saved is said at the end. Standard output is not touched.
 
+## Scene JSON imports
+
+**A scene JSON file**. The existing `file.open` command also reads supported scene and saved clipboard JSON by their contents. It opens a new drawing with `file.variant: "excalidraw"`, `file.form: "scene"` or `"clipboard"` and `file.new_from_import: true`. The shared `imported` report lists counted approximations. Save As writes a native drawing; the source has no save baseline. Automation read and write roots apply as they do to every other drawing.
+
+`convert` accepts this input for `.diacraft`, `.vsdx` and `.odg` output and for PNG, SVG and PDF. `export` draws it through the same finished model. Conversion reports `in: "excalidraw"`; both commands keep the scene import report in `imported`, including when the output is a picture. The output cannot replace the input itself.
+
 ## Revision history
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-06 | minor | Scene JSON opens through the existing command, with counted import notes and unchanged automation roots |
 | 2026-11-28 | minor | Document the master prompt checked when a native round trip writes a VSDX stencil. |
 | 2026-11-28 | trivial | The app's description in the command line takes `--reset-graphics` (added the option to the app, and the test that holds the description to the app's help failed), and "Shell completions" names it in the list of the app's options |
 | 2026-11-27 | minor | The salted `delete` edit is `shape.delete`, which takes the connectors glued to the shape along |
