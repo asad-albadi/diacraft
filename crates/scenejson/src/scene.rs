@@ -1,0 +1,77 @@
+//! Temporary typed source records; retained only while constructing cells.
+use crate::{ErrorKind, ImportError, json, work::Budget};
+use serde::Deserialize;
+use std::collections::BTreeSet;
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Element {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    #[serde(default)]
+    pub angle: f64,
+    #[serde(default, rename = "isDeleted")]
+    pub deleted: bool,
+}
+pub(crate) struct Scene {
+    pub elements: Vec<Element>,
+}
+
+pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, ImportError> {
+    let mut elements = Vec::new();
+    let mut ids = BTreeSet::new();
+    json::object(bytes, |key, range| {
+        if key != "elements" {
+            return Ok(());
+        }
+        json::array(bytes.get(range).ok_or_else(ImportError::malformed)?, |raw| {
+            if elements.len() >= budget.limits.max_elements.min(100_000) {
+                return Err(ImportError::limit());
+            }
+            budget.charge(u64::try_from(raw.len()).map_err(|_| ImportError::limit())?, 1536)?;
+            json::object(raw, |key, span| {
+                let max = if key == "id" { budget.limits.max_id_bytes.min(256) } else { 256 };
+                if matches!(key, "id" | "type") && span.len() > max.saturating_mul(6).saturating_add(2) {
+                    return Err(ImportError::limit());
+                }
+                Ok(())
+            })?;
+            let mut e: Element = serde_json::from_slice(raw).map_err(|_| ImportError::malformed())?;
+            if e.id.is_empty() || e.id.len() > budget.limits.max_id_bytes.min(256) || e.kind.len() > 256 {
+                return Err(ImportError::limit());
+            }
+            if !ids.insert(e.id.clone()) {
+                return Err(ImportError::new(ErrorKind::DuplicateId, "scenejson_duplicate_id", "the scene contains a duplicate element ID"));
+            }
+            for n in [e.x, e.y, e.width, e.height] {
+                if !n.is_finite() || n.abs() > budget.limits.max_coord.min(1_000_000.0) {
+                    return Err(bad_number());
+                }
+            }
+            if e.width < 0.0 || e.height < 0.0 || !e.angle.is_finite() {
+                return Err(bad_number());
+            }
+            e.angle %= std::f64::consts::TAU;
+            if !e.deleted && !matches!(e.kind.as_str(), "line" | "arrow" | "freedraw") && (e.width == 0.0 || e.height == 0.0) {
+                e.width = e.width.max(1.0);
+                e.height = e.height.max(1.0);
+                budget.note("degenerate_shape", &e.id)?;
+            }
+            elements.try_reserve(1).map_err(|_| memory())?;
+            elements.push(e);
+            budget.report.work.elements += 1;
+            Ok(())
+        })
+    })?;
+    Ok(Scene { elements })
+}
+pub(crate) fn bad_number() -> ImportError {
+    ImportError::new(ErrorKind::InvalidNumber, "scenejson_bad_number", "the scene has a nonfinite, negative-sized or out-of-range coordinate")
+}
+pub(crate) fn memory() -> ImportError {
+    ImportError::new(ErrorKind::OutOfMemory, "scenejson_out_of_memory", "there is not enough memory to import the scene")
+}

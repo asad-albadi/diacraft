@@ -80,3 +80,35 @@ pub fn inspect(bytes: &[u8], limits: &Limits) -> Result<Form, ImportError> {
     }
     Ok(form)
 }
+
+mod geom;
+mod model;
+mod report;
+mod scene;
+mod work;
+pub use report::{Noted, Report};
+pub use work::ReadWork;
+
+#[derive(Debug)]
+pub struct Read {
+    pub doc: diacraft_doc::Document,
+    pub report: Report,
+}
+
+pub fn read(bytes: &[u8], limits: &Limits) -> Result<Read, ImportError> {
+    read_counted(bytes, limits, &mut ReadWork::default())
+}
+
+pub fn read_counted(bytes: &[u8], limits: &Limits, work: &mut ReadWork) -> Result<Read, ImportError> {
+    let form = inspect(bytes, limits)?;
+    let mut budget = work::Budget::new(limits, form);
+    let count = u64::try_from(bytes.len()).map_err(|_| ImportError::limit())?;
+    budget.report.work.bytes = count;
+    let outcome = (|| {
+        budget.charge(count.checked_mul(8).ok_or_else(ImportError::limit)?, count.checked_mul(3).ok_or_else(ImportError::limit)?)?;
+        let scene = scene::decode(json::clean(bytes), &mut budget)?;
+        model::build(scene, &mut budget)
+    })();
+    *work = budget.report.work.clone();
+    outcome.map(|doc| Read { doc, report: budget.report })
+}

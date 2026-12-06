@@ -1,0 +1,41 @@
+//! Native model assembly after identities and world bounds have been checked.
+mod cells;
+mod shapes;
+use crate::{
+    ImportError,
+    geom::{Bounds, PageTransform},
+    scene::Scene,
+    work::Budget,
+};
+use diacraft_doc::Document;
+use std::sync::Arc;
+
+pub(crate) fn build(scene: Scene, budget: &mut Budget<'_>) -> Result<Document, ImportError> {
+    budget.model(65536)?;
+    let mut doc = Document::new_blank();
+    let mut bounds = None;
+    for e in scene.elements.iter().filter(|e| !e.deleted) {
+        budget.charge(1, 0)?;
+        let b = Bounds::of(e);
+        match &mut bounds {
+            Some(current) => Bounds::include(current, b),
+            None => bounds = Some(b),
+        }
+    }
+    let Some(bounds) = bounds else { return Ok(doc) };
+    let place = PageTransform::for_bounds(bounds, budget.limits)?;
+    let page = Arc::make_mut(doc.pages.get_mut(0).ok_or_else(ImportError::malformed)?);
+    let (w, h) = place.page_inches();
+    let sheet = Arc::make_mut(&mut page.sheet);
+    cells::put(&mut sheet.cells, "PageWidth", w, Some("IN"), budget)?;
+    cells::put(&mut sheet.cells, "PageHeight", h, Some("IN"), budget)?;
+    for (at, e) in scene.elements.iter().enumerate() {
+        if e.deleted {
+            continue;
+        }
+        let id = u32::try_from(at).map_err(|_| ImportError::limit())?.checked_add(1).ok_or_else(ImportError::limit)?;
+        page.shapes.push(Arc::new(shapes::build(e, id, &place, budget)?));
+    }
+    doc.check_limits().map_err(|_| ImportError::limit())?;
+    Ok(doc)
+}

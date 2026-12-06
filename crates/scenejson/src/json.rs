@@ -159,3 +159,27 @@ pub(crate) fn object(bytes: &[u8], mut visit: impl FnMut(&str, Range<usize>) -> 
         }
     }
 }
+
+pub(crate) fn array(bytes: &[u8], mut visit: impl FnMut(&[u8]) -> Result<(), ImportError>) -> Result<(), ImportError> {
+    let mut p = 0;
+    whitespace(bytes, &mut p);
+    if bytes.get(p) != Some(&b'[') {
+        return Err(ImportError::malformed());
+    }
+    p += 1;
+    loop {
+        whitespace(bytes, &mut p);
+        if bytes.get(p) == Some(&b']') {
+            return Ok(());
+        }
+        let end = value_end(bytes, p)?;
+        visit(bytes.get(p..end).ok_or_else(ImportError::malformed)?)?;
+        p = end;
+        whitespace(bytes, &mut p);
+        match bytes.get(p) {
+            Some(b',') => p += 1,
+            Some(b']') => return Ok(()),
+            _ => return Err(ImportError::malformed()),
+        }
+    }
+}
