@@ -28,7 +28,7 @@ The import card and command results count approximations and include bounded esc
 
 ## Limits and safety
 
-Inputs are treated as hostile. Admission limits include 64 MiB input, 100,000 elements, 20,000 points per element, one million total points, 64 levels of JSON/group nesting, 1 MiB of text per element and 256-byte IDs. Embedded images have individual and total byte/pixel caps. The reader additionally charges temporary memory, native cells, media and deterministic work; an input below one individual cap may still exceed a combined cap. Callers can lower limits.
+Inputs are treated as hostile. Admission limits include 64 MiB input, 100,000 elements, 20,000 points per element, one million total points, 64 levels of JSON/group nesting, 1 MiB of text per element and 256-byte IDs. Embedded images have individual and total byte/pixel caps. The reader additionally charges temporary memory, native cells, media and deterministic work; an input below one individual cap may still exceed a combined cap. Callers can lower limits. Work and live-memory grants are checked before allocation; temporary buffers and map comparisons are conservatively priced. Decoder scratch is charged even for tiny pictures, and reused media is charged once. These combined allowances can refuse a drawing whose individual fields are below their caps.
 
 Only referenced embedded PNG/JPEG data URLs are decoded. Remote image addresses, unsupported codecs and damaged images produce reported placeholders; resource exhaustion refuses the whole import. Reader and engine finish admission happen before replacing the current document. A refused open keeps the existing drawing and history.
 

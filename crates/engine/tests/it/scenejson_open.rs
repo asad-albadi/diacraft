@@ -341,3 +341,54 @@ fn frame_and_background_survive_native_save_and_export() {
     reader.next_frame(&mut pixels).unwrap();
     assert_eq!(&pixels[..3], &[18, 52, 86]);
 }
+
+#[test]
+fn mixed_scene_has_one_model_with_expected_notes_and_relationships() {
+    fn count(shapes: &diacraft_doc::ShapeList) -> (usize, usize, usize) {
+        let mut n = (0, 0, 0);
+        for s in shapes {
+            n.0 += 1;
+            n.1 += usize::from(s.text.is_some());
+            n.2 += usize::from(s.foreign.is_some());
+            let child = count(&s.children);
+            n.0 += child.0;
+            n.1 += child.1;
+            n.2 += child.2;
+        }
+        n
+    }
+    let dir = Dir::new();
+    let bytes = diacraft_testkit::scenejson::mixed();
+    let path = dir.write("mixed.json", &bytes);
+    let mut s = Session::new();
+    let opened = run(&mut s, "file.open", json!({"path":path}));
+    assert_eq!(opened["imported"]["routed"], 0);
+    let d = s.document().unwrap();
+    let page = d.page(1).unwrap();
+    assert_eq!(page.shapes.len(), 16);
+    assert_eq!(count(&page.shapes), (23, 5, 3));
+    assert_eq!(page.connects.len(), 2);
+    assert_eq!(d.background_chain(1).len(), 1);
+    let notes = opened["imported"]["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| (n["class"].as_str().unwrap().to_owned(), n["count"].as_u64().unwrap()))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    assert_eq!(notes.get("scenejson_binding_approximated"), Some(&2));
+    assert_eq!(notes.get("scenejson_label_approximated"), Some(&3));
+    assert_eq!(notes.get("scenejson_group_flattened"), Some(&1));
+    assert_eq!(notes.get("scenejson_frame_clipping_approximated"), Some(&1));
+    assert_eq!(notes.get("scenejson_font_substituted"), Some(&4));
+    assert_eq!(notes.get("scenejson_freehand_approximated"), Some(&1));
+    assert_eq!(notes.get("scenejson_pressure_approximated"), Some(&1));
+    assert_eq!(notes.get("scenejson_fill_approximated"), Some(&1));
+    assert_eq!(notes.get("scenejson_sketch_approximated"), Some(&1));
+    let saved = dir.path("mixed.diacraft");
+    run(&mut s, "file.save_as", json!({"path":saved}));
+    let mut r = Session::new();
+    run(&mut r, "file.open", json!({"path":saved}));
+    assert_eq!(count(&r.document().unwrap().page(1).unwrap().shapes), (23, 5, 3));
+    assert_eq!(r.document().unwrap().page(1).unwrap().connects.len(), 2);
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
+}
