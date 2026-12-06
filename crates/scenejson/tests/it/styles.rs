@@ -41,3 +41,15 @@ fn unsafe_link_scheme_is_reported() {
     assert_eq!(r.report.notes["scenejson_link_dropped"].count, 1);
     assert!(!r.doc.pages.get(0).unwrap().shapes.get(0).unwrap().sheet.sections.iter().any(|s| s.name.as_str() == "Hyperlink"));
 }
+
+#[test]
+fn rounded_boxes_report_the_clean_corner_approximation() {
+    for kind in ["rectangle", "diamond"] {
+        let mut e = rect("a", 0., 0., 96., 96.);
+        e["type"] = serde_json::json!(kind);
+        e["roughness"] = serde_json::json!(0);
+        e["roundness"] = serde_json::json!({"type":3});
+        let r = diacraft_scenejson::read(&encoded(&[e]), &diacraft_scenejson::Limits::default()).unwrap();
+        assert_eq!(r.report.notes.get("scenejson_curve_approximated").map(|n| n.count), Some(1));
+    }
+}

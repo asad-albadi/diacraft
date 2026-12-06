@@ -32,6 +32,9 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, budget: &mut Bu
         _ => polygon(&mut section, &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)], w, h, budget)?,
     }
     sheet.push_section(Arc::new(section));
+    if matches!(e.kind.as_str(), "rectangle" | "diamond") && matches!(e.roundness, crate::setting::Setting::Object) {
+        budget.note("curve_approximated", &e.id)?;
+    }
     if super::frames::is_frame(&e.kind) {
         budget.model(8192 + u64::try_from(e.name.as_deref().unwrap_or("Frame").len()).map_err(|_| ImportError::limit())?.saturating_mul(8))?;
         let original = e.name.as_deref().unwrap_or("Frame");
