@@ -19,8 +19,8 @@ fn later_target_resolves() {
     assert_eq!((c.from_sheet, c.to_sheet), (1, 2));
     assert_eq!(c.from_cell.as_deref(), Some("EndX"));
     assert_eq!(r.report.notes["scenejson_binding_approximated"].count, 1);
-    assert_eq!(number(&r.doc, 1, "EndX"), 2.25);
-    assert_eq!(number(&r.doc, 1, "EndY"), 0.75);
+    assert!((number(&r.doc, 1, "EndX") - (2.25 + 0.5 / 96.)).abs() < 1e-9);
+    assert!((number(&r.doc, 1, "EndY") - (0.75 + 0.5 / 96.)).abs() < 1e-9);
 }
 #[test]
 fn both_binding_variants_attach() {
@@ -46,8 +46,8 @@ fn initial_waypoints_are_unchanged() {
     let lx = row.cells.get("X").unwrap().value.as_ref().unwrap().number().unwrap();
     let ly = row.cells.get("Y").unwrap().value.as_ref().unwrap().number().unwrap();
     let angle = cell(s, "Angle");
-    assert!((x + lx * angle.cos() - ly * angle.sin() - 1.25).abs() < 1e-8);
-    assert!((y + lx * angle.sin() + ly * angle.cos() - 1.25).abs() < 1e-8);
+    assert!((x + lx * angle.cos() - ly * angle.sin() - (1.25 + 0.5 / 96.)).abs() < 1e-8);
+    assert!((y + lx * angle.sin() + ly * angle.cos() - (1.25 + 0.5 / 96.)).abs() < 1e-8);
     assert_eq!(cell(s, "ConFixedCode"), 3.);
 }
 #[test]
@@ -55,8 +55,8 @@ fn missing_target_keeps_free_end() {
     let r = read(&encoded(&[arrow(), rect("target-similar", 0., 0., 48., 48.)]), &Limits::default()).unwrap();
     assert!(r.doc.pages.get(0).unwrap().connects.is_empty());
     assert_eq!(r.report.notes["scenejson_binding_unresolved"].count, 1);
-    assert_eq!(number(&r.doc, 1, "EndX"), 2.25);
-    assert_eq!(number(&r.doc, 1, "EndY"), 0.25);
+    assert!((number(&r.doc, 1, "EndX") - (2.25 + 0.5 / 96.)).abs() < 1e-9);
+    assert!((number(&r.doc, 1, "EndY") - (0.25 + 0.5 / 96.)).abs() < 1e-9);
 }
 #[test]
 fn curved_route_reports_polyline() {
@@ -110,7 +110,7 @@ fn rotated_negative_points_use_saved_path_centre() {
     a["points"] = json!([[0., 0.], [-96., 96.]]);
     a["angle"] = json!(std::f64::consts::FRAC_PI_2);
     let r = read(&encoded(&[a, rect("anchor", -192., -192., 1., 1.)]), &Limits::default()).unwrap();
-    assert!((number(&r.doc, 1, "BeginX") - 2.25).abs() < 1e-8);
+    assert!((number(&r.doc, 1, "BeginX") - (2.25 + 0.5 / 96.)).abs() < 1e-8);
 }
 #[test]
 fn public_cardinality_marks_map_to_native_ends() {

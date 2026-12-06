@@ -86,7 +86,7 @@ fn caller_limits_accept_boundary_and_refuse_one_past() {
         (path.clone(), Limits { max_points_each: 2, ..Default::default() }, Limits { max_points_each: 1, ..Default::default() }),
         (path, Limits { max_points_total: 2, ..Default::default() }, Limits { max_points_total: 1, ..Default::default() }),
         (simple.clone(), Limits { max_coord: 96., ..Default::default() }, Limits { max_coord: 95., ..Default::default() }),
-        (simple, Limits { max_page_extent: 144., ..Default::default() }, Limits { max_page_extent: 143., ..Default::default() }),
+        (simple, Limits { max_page_extent: 145., ..Default::default() }, Limits { max_page_extent: 144., ..Default::default() }),
         (notes, Limits { max_classes: 1, ..Default::default() }, Limits { max_classes: 0, ..Default::default() }),
         (
             image.clone(),

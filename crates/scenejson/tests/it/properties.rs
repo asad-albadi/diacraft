@@ -12,7 +12,7 @@ fn zero_axis_vectors_keep_their_source_centre() {
     let s = &r.doc.pages.get(0).unwrap().shapes.get(0).unwrap().sheet;
     let g = s.sections.iter().find(|g| g.name.as_str() == "Geometry").unwrap();
     let x = g.rows.first().unwrap().cells.get("X").unwrap().value.as_ref().unwrap().number().unwrap();
-    assert!((cell(s, "PinX") - cell(s, "LocPinX") + x - 0.25).abs() < 1e-8);
+    assert!((cell(s, "PinX") - cell(s, "LocPinX") + x - 24.5 / 96.).abs() < 1e-8);
 }
 #[test]
 fn rounded_polygons_report_clean_approximation() {

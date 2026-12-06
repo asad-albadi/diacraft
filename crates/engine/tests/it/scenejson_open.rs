@@ -32,7 +32,7 @@ fn read_failure_restores_previous_snapshot() {
     assert_eq!(snapshot(&s), before);
 }
 #[test]
-fn save_as_never_targets_import_source() {
+fn save_as_to_another_path_preserves_import_source() {
     let dir = Dir::new();
     let input = encoded(&[rect("a", 0., 0., 96., 48.)]);
     let path = dir.write("test.excalidraw", &input);
@@ -161,7 +161,8 @@ fn connected_scene_endpoint_follows_native_target_edits_and_reopen() {
     let mut s = Session::new();
     let opened = run(&mut s, "file.open", json!({"path":path}));
     assert_eq!(opened["imported"]["routed"], 0);
-    assert_eq!(end(&s), (2.25, 0.75));
+    let (x, y) = end(&s);
+    assert!((x - (2.25 + 0.5 / 96.)).abs() < 1e-9 && (y - (0.75 + 0.5 / 96.)).abs() < 1e-9);
     follows(&s);
     for (command, params) in [
         ("shape.move", json!({"ids":[2],"dx":0.25,"dy":0.5})),
@@ -467,5 +468,57 @@ fn review_inactive_frame_conversion_keeps_native_world_pose_after_group_and_reop
     run(&mut again, "file.open", json!({"path":path}));
     for (got, want) in corners(&again).iter().zip(&before) {
         assert!((got.0 - want.0).abs() < 1e-7 && (got.1 - want.1).abs() < 1e-7, "{got:?} != {want:?}");
+    }
+}
+
+#[test]
+fn review_wide_strokes_fit_the_exported_page() {
+    let mut e = rect("wide", 0., 0., 96., 96.);
+    e["strokeWidth"] = json!(100);
+    e["strokeColor"] = json!("#ff0000");
+    let (w, h, pixels) = exported_scene_pixels(&[e]);
+    assert!(w >= 244 && h >= 244, "wide stroke clipped by {w}x{h} page");
+    assert!(pixels.as_chunks::<3>().0.iter().any(|p| p[0] > 240 && p[1] < 20 && p[2] < 20));
+    assert!(pixels[..(w * 3) as usize].iter().all(|c| *c == 255), "keep margin outside painted bounds");
+}
+
+#[test]
+fn explicit_save_as_uses_the_selected_destination_format() {
+    let dir = Dir::new();
+    let input = encoded(&[rect("a", 0., 0., 96., 48.)]);
+    for name in ["scene.json", "scene.diacraft"] {
+        let path = dir.write(name, &input);
+        let mut s = Session::new();
+        run(&mut s, "file.open", json!({"path":path}));
+        let result = s.execute("file.save_as", &json!({"path":path}));
+        if name.ends_with(".json") {
+            let error = result.unwrap_err().to_string();
+            assert!(error.contains("the file name must end in"), "{error}");
+            assert_eq!(std::fs::read(path).unwrap(), input);
+        } else {
+            result.unwrap();
+            assert_ne!(std::fs::read(&path).unwrap(), input);
+            let mut reopened = Session::new();
+            run(&mut reopened, "file.open", json!({"path":path}));
+            assert!(reopened.source().is_some());
+        }
+    }
+}
+
+#[test]
+fn coloured_background_refuses_odg_without_replacing_the_drawing() {
+    let dir = Dir::new();
+    let input = serde_json::to_vec(&json!({"type":"excalidraw","version":2,
+        "elements":[rect("a",0.,0.,96.,48.)], "appState":{"viewBackgroundColor":"#123456"}}))
+    .unwrap();
+    let path = dir.write("coloured.json", &input);
+    let mut s = Session::new();
+    run(&mut s, "file.open", json!({"path":path}));
+    let before = snapshot(&s);
+    let error = s.execute("file.save_as", &json!({"path":dir.path("coloured.odg")})).unwrap_err().to_string();
+    assert!(error.contains("background"), "{error}");
+    assert_eq!(snapshot(&s), before);
+    for ext in ["diacraft", "vsdx"] {
+        run(&mut s, "file.save_as", json!({"path":dir.path(&format!("coloured.{ext}"))}));
     }
 }

@@ -330,6 +330,9 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                 let [lx, ly] = lo;
                 let [hx, hy] = hi;
                 e.point_centre = [(lx + hx) * 0.5, (ly + hy) * 0.5];
+                if e.kind == "freedraw" && lx == hx && ly == hy {
+                    e.degenerate = true;
+                }
             }
             if matches!(e.kind.as_str(), "line" | "arrow" | "freedraw") && e.points.is_empty() {
                 return Err(ImportError::new(ErrorKind::Malformed, "scenejson_path_missing", "line and arrow elements require saved points"));

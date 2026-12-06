@@ -34,9 +34,24 @@ pub(crate) fn build(mut scene: Scene, media: images::MediaTable, budget: &mut Bu
         budget.charge(1, 0)?;
         let b = Bounds::of(e, budget)?;
         world_bounds.push(Some(b));
+        // Keep group frames geometric; only page fitting includes the painted stroke.
+        let mut painted = b;
+        if !matches!(e.kind.as_str(), "text" | "image")
+            && !(e.kind == "freedraw" && e.degenerate)
+            && !matches!(&e.stroke, crate::setting::Setting::Text(c) if c == "transparent")
+        {
+            let radius = match e.stroke_width {
+                crate::setting::Setting::Number(n) if n.is_finite() && (0.0..=10000.).contains(&n) => n * 0.5,
+                _ => 0.5,
+            };
+            painted.min.x -= radius;
+            painted.min.y -= radius;
+            painted.max.x += radius;
+            painted.max.y += radius;
+        }
         match &mut bounds {
-            Some(current) => Bounds::include(current, b),
-            None => bounds = Some(b),
+            Some(current) => Bounds::include(current, painted),
+            None => bounds = Some(painted),
         }
     }
     let frame_plan = frames::plan(&scene, budget)?;

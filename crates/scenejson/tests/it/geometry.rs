@@ -3,18 +3,18 @@ use diacraft_scenejson::{Limits, read};
 #[test]
 fn rectangle_has_expected_paper_pose() {
     let r = read(&encoded(&[rect("r", 0.0, 0.0, 96.0, 48.0)]), &Limits::default()).unwrap();
-    assert_eq!(page_number(&r.doc, "PageWidth"), 1.5);
-    assert_eq!(page_number(&r.doc, "PageHeight"), 1.0);
-    assert_eq!(number(&r.doc, 1, "PinX"), 0.75);
-    assert_eq!(number(&r.doc, 1, "PinY"), 0.5);
+    assert!((page_number(&r.doc, "PageWidth") - 145. / 96.).abs() < 1e-9);
+    assert!((page_number(&r.doc, "PageHeight") - 97. / 96.).abs() < 1e-9);
+    assert!((number(&r.doc, 1, "PinX") - 72.5 / 96.).abs() < 1e-9);
+    assert!((number(&r.doc, 1, "PinY") - 48.5 / 96.).abs() < 1e-9);
 }
 #[test]
 fn rotated_negative_scene_fits_page() {
     let mut e = rect("r", -96.0, -48.0, 96.0, 48.0);
     e["angle"] = serde_json::json!(std::f64::consts::FRAC_PI_2);
     let r = read(&encoded(&[e]), &Limits::default()).unwrap();
-    assert_eq!(page_number(&r.doc, "PageWidth"), 1.0);
-    assert_eq!(page_number(&r.doc, "PageHeight"), 1.5);
+    assert!((page_number(&r.doc, "PageWidth") - 97. / 96.).abs() < 1e-9);
+    assert!((page_number(&r.doc, "PageHeight") - 145. / 96.).abs() < 1e-9);
     assert!((number(&r.doc, 1, "Angle") + std::f64::consts::FRAC_PI_2).abs() < 1e-9);
 }
 #[test]
