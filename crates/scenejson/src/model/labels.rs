@@ -112,7 +112,7 @@ pub(super) fn apply(scene: &Scene, shapes: &mut [Shape], plan: LabelPlan, place:
                     let f = (remain / len).clamp(0., 1.);
                     anchor = Point { x: a.x + (z.x - a.x) * f, y: a.y + (z.y - a.y) * f };
                     tangent = Point { x: (z.x - a.x) / len, y: (z.y - a.y) / len };
-                    if remain <= len {
+                    if remain < len - 1e-12 * total.max(1.) {
                         break;
                     }
                     remain -= len;
@@ -126,6 +126,10 @@ pub(super) fn apply(scene: &Scene, shapes: &mut [Shape], plan: LabelPlan, place:
             let (dx, dy) = (e.x + e.width * 0.5 - target.x - target.width * 0.5, e.y + e.height * 0.5 - target.y - target.height * 0.5);
             let u = (dx * cos + dy * sin + target.width * 0.5) / target.width;
             let v = (-dx * sin + dy * cos + target.height * 0.5) / target.height;
+            if !u.is_finite() || !v.is_finite() || target.width / 96. < 0.5e-9 || target.height / 96. < 0.5e-9 {
+                b.note("label_detached", &e.id)?;
+                continue;
+            }
             (format!("PAR(PNT(Sheet.{id}!Width*{u:.17},Sheet.{id}!Height*{:.17}))", 1. - v), Point { x: 0., y: 0. })
         };
         let shape = shapes.get_mut(*positions.get(&label).ok_or_else(ImportError::malformed)?).ok_or_else(ImportError::malformed)?;

@@ -86,3 +86,23 @@ fn perpendicular_offset_is_part_of_path_formula() {
     let f = r.doc.pages.get(0).unwrap().shapes.get(0).unwrap().sheet.cells.get("PinX").unwrap().formula.text().unwrap();
     assert!(f.contains("0.50000000000000000,-0.50000000000000000"), "{f}");
 }
+
+#[test]
+fn a_corner_label_uses_the_evaluators_outgoing_tangent() {
+    let mut a = rect("owner", 0., 0., 96., 96.);
+    a["type"] = json!("arrow");
+    a["points"] = json!([[0, 0], [96, 0], [96, 96]]);
+    a["labelPosition"] = json!(0.5);
+    let mut t = label("owner");
+    t["x"] = json!(108);
+    t["y"] = json!(-36);
+    stable(&[t, a]);
+}
+#[test]
+fn a_tiny_owner_keeps_the_label_as_finite_free_text() {
+    for width in [1e-310, 1e-15] {
+        let r = stable(&[label("owner"), rect("owner", 0., 0., width, 96.)]);
+        assert_eq!(r.report.notes.get("scenejson_label_detached").map(|v| v.count), Some(1));
+        assert!(r.doc.pages.get(0).unwrap().shapes.get(0).unwrap().sheet.cells.get("PinX").unwrap().formula.text().is_none());
+    }
+}
