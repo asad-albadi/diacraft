@@ -211,7 +211,12 @@ fn insert(
             [("PinX", origin.x), ("PinY", origin.y), ("BeginX", origin.x), ("BeginY", origin.y), ("EndX", origin.x), ("EndY", origin.y)]
         {
             if let Some(n) = sheet.cells.get(name).and_then(|c| c.value.as_ref()).and_then(|v| v.number()) {
-                put(&mut sheet.cells, name, n - offset, Some("IN"), b)?;
+                let source = sheet.cells.get(name).and_then(|c| c.formula.text()).map(str::to_owned);
+                if let Some(source) = source {
+                    formula(&mut sheet.cells, name, &source, n - offset, b)?;
+                } else {
+                    put(&mut sheet.cells, name, n - offset, Some("IN"), b)?;
+                }
             }
         }
         frame.children.push(Arc::new(shape));

@@ -109,3 +109,84 @@ fn grouped_scene_moves_undoes_reopens_and_ungroups_in_native_coordinates() {
     assert_eq!(positions(&reopened), moved);
     assert_eq!(reopened.document().unwrap().pages.get(0).unwrap().shapes.len(), 3);
 }
+
+#[test]
+fn connected_scene_endpoint_follows_native_target_edits_and_reopen() {
+    fn number(s: &diacraft_doc::Sheet, n: &str) -> f64 {
+        s.cells.get(n).unwrap().value.as_ref().unwrap().number().unwrap()
+    }
+    fn end(s: &Session) -> (f64, f64) {
+        let d = s.document().unwrap();
+        let reference = d.find_shape(diacraft_doc::Owner::Page(1), 1).unwrap();
+        let sheet = &d.shape(&reference).unwrap().sheet;
+        (number(sheet, "EndX"), number(sheet, "EndY"))
+    }
+    fn follows(s: &Session) {
+        fn visit(shapes: &diacraft_doc::ShapeList, origin: (f64, f64), angle: f64) -> Option<(f64, f64)> {
+            for shape in shapes {
+                let s = &shape.sheet;
+                let (ps, pc) = angle.sin_cos();
+                let x = number(s, "PinX");
+                let y = number(s, "PinY");
+                let pin = (origin.0 + x * pc - y * ps, origin.1 + x * ps + y * pc);
+                let own = s.cells.get("Angle").and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap_or(0.);
+                let theta = angle + own;
+                let (sin, cos) = theta.sin_cos();
+                let lx = number(s, "LocPinX");
+                let ly = number(s, "LocPinY");
+                let base = (pin.0 - lx * cos + ly * sin, pin.1 - lx * sin - ly * cos);
+                if shape.id == 2 {
+                    let row = s.sections.iter().find(|s| s.name.as_str() == "Connection").unwrap().rows.first().unwrap();
+                    let x = row.cells.get("X").unwrap().value.as_ref().unwrap().number().unwrap();
+                    let y = row.cells.get("Y").unwrap().value.as_ref().unwrap().number().unwrap();
+                    return Some((base.0 + x * cos - y * sin, base.1 + x * sin + y * cos));
+                }
+                if let Some(p) = visit(&shape.children, base, theta) {
+                    return Some(p);
+                }
+            }
+            None
+        }
+        let expected = visit(&s.document().unwrap().pages.get(0).unwrap().shapes, (0., 0.), 0.).unwrap();
+        let actual = end(s);
+        assert!((actual.0 - expected.0).abs() < 1e-7 && (actual.1 - expected.1).abs() < 1e-7, "{actual:?} vs {expected:?}");
+    }
+    let dir = Dir::new();
+    let mut a = rect("wire", 0., 0., 192., 96.);
+    a["type"] = json!("arrow");
+    a["points"] = json!([[0, 0], [96, 0], [192, 96]]);
+    a["endBinding"] = json!({"elementId":"target","fixedPoint":[0.,0.5],"mode":"orbit"});
+    let bytes = encoded(&[a, rect("target", 240., 48., 96., 96.), rect("peer", 240., 48., 48., 48.)]);
+    let path = dir.write("connected.json", &bytes);
+    let mut s = Session::new();
+    let opened = run(&mut s, "file.open", json!({"path":path}));
+    assert_eq!(opened["imported"]["routed"], 0);
+    assert_eq!(end(&s), (2.25, 0.75));
+    follows(&s);
+    for (command, params) in [
+        ("shape.move", json!({"ids":[2],"dx":0.25,"dy":0.5})),
+        ("shape.rotate", json!({"ids":[2],"angle":30})),
+        ("shape.resize", json!({"id":2,"x":3.,"y":1.,"width":2.,"height":1.5})),
+    ] {
+        run(&mut s, command, params);
+        follows(&s);
+        let after = end(&s);
+        run(&mut s, "edit.undo", json!({}));
+        follows(&s);
+        run(&mut s, "edit.redo", json!({}));
+        follows(&s);
+        assert_eq!(end(&s), after);
+    }
+    run(&mut s, "shape.group", json!({"ids":[2,3]}));
+    follows(&s);
+    run(&mut s, "shape.rotate", json!({"ids":[4],"angle":15}));
+    follows(&s);
+    let saved = dir.path("connected.diacraft");
+    run(&mut s, "file.save_as", json!({"path":saved}));
+    let mut reopened = Session::new();
+    run(&mut reopened, "file.open", json!({"path":saved}));
+    follows(&reopened);
+    run(&mut reopened, "shape.move", json!({"ids":[2],"dx":0.5,"dy":0.}));
+    follows(&reopened);
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
+}

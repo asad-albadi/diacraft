@@ -6,6 +6,8 @@ use std::fmt;
 pub(crate) enum Setting {
     #[default]
     Missing,
+    Null,
+    Object,
     Number(f64),
     Text(String),
     Invalid,
@@ -37,7 +39,7 @@ impl<'de> Deserialize<'de> for Setting {
                 Ok(Setting::Invalid)
             }
             fn visit_unit<E: de::Error>(self) -> Result<Setting, E> {
-                Ok(Setting::Invalid)
+                Ok(Setting::Null)
             }
             fn visit_seq<A: SeqAccess<'de>>(self, mut a: A) -> Result<Setting, A::Error> {
                 while a.next_element::<IgnoredAny>()?.is_some() {}
@@ -45,7 +47,7 @@ impl<'de> Deserialize<'de> for Setting {
             }
             fn visit_map<A: MapAccess<'de>>(self, mut a: A) -> Result<Setting, A::Error> {
                 while a.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
-                Ok(Setting::Invalid)
+                Ok(Setting::Object)
             }
         }
         d.deserialize_any(V)

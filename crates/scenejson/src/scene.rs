@@ -5,6 +5,19 @@ use serde::Deserialize;
 use std::collections::BTreeSet;
 
 #[derive(Debug, Deserialize)]
+pub(crate) struct Binding {
+    #[serde(rename = "elementId")]
+    pub target: String,
+    #[serde(default, rename = "focus")]
+    pub _focus: Option<f64>,
+    #[serde(default, rename = "gap")]
+    pub _gap: Option<f64>,
+    #[serde(default, rename = "fixedPoint")]
+    pub _fixed_point: Option<[f64; 2]>,
+    #[serde(default, rename = "mode")]
+    pub _mode: Option<String>,
+}
+#[derive(Debug, Deserialize)]
 pub(crate) struct Element {
     pub id: String,
     #[serde(rename = "type")]
@@ -19,6 +32,22 @@ pub(crate) struct Element {
     pub deleted: bool,
     #[serde(default, rename = "groupIds")]
     pub groups: Vec<String>,
+    #[serde(default)]
+    pub points: Vec<[f64; 2]>,
+    #[serde(default, rename = "startBinding")]
+    pub start_binding: Option<Binding>,
+    #[serde(default, rename = "endBinding")]
+    pub end_binding: Option<Binding>,
+    #[serde(default, rename = "startArrowhead")]
+    pub start_arrow: Setting,
+    #[serde(default, rename = "endArrowhead")]
+    pub end_arrow: Setting,
+    #[serde(default)]
+    pub roundness: Setting,
+    #[serde(skip)]
+    pub degenerate: bool,
+    #[serde(skip)]
+    pub point_centre: [f64; 2],
     #[serde(default, rename = "strokeColor")]
     pub stroke: Setting,
     #[serde(default, rename = "backgroundColor")]
@@ -69,6 +98,35 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
             }
             budget.charge(u64::try_from(raw.len()).map_err(|_| ImportError::limit())?, 1536)?;
             json::object(raw, |key, span| {
+                if key == "points" {
+                    let mut count = 0usize;
+                    json::array(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, |_| {
+                        count = count.checked_add(1).ok_or_else(ImportError::limit)?;
+                        if count > budget.limits.max_points_each.min(20_000) {
+                            return Err(ImportError::limit());
+                        }
+                        budget.report.work.points = budget.report.work.points.checked_add(1).ok_or_else(ImportError::limit)?;
+                        if budget.report.work.points
+                            > u64::try_from(budget.limits.max_points_total.min(1_000_000)).map_err(|_| ImportError::limit())?
+                        {
+                            return Err(ImportError::limit());
+                        }
+                        budget.charge(1, 64)
+                    })?;
+                }
+                if matches!(key, "startBinding" | "endBinding") {
+                    let binding = raw.get(span.clone()).ok_or_else(ImportError::malformed)?;
+                    if binding != b"null" {
+                        json::object(binding, |field, value| {
+                            if matches!(field, "elementId" | "mode")
+                                && value.len() > budget.limits.max_id_bytes.min(256).saturating_mul(6).saturating_add(2)
+                            {
+                                return Err(ImportError::limit());
+                            }
+                            Ok(())
+                        })?;
+                    }
+                }
                 if key == "groupIds" {
                     let mut count = 0usize;
                     json::array(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, |id| {
@@ -89,7 +147,9 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                     budget.limits.max_label_bytes.min(1 << 20)
                 } else if matches!(
                     key,
-                    "strokeColor"
+                    "startArrowhead"
+                        | "endArrowhead"
+                        | "strokeColor"
                         | "backgroundColor"
                         | "strokeWidth"
                         | "strokeStyle"
@@ -125,6 +185,35 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
             if !ids.insert(e.id.clone()) {
                 return Err(ImportError::new(ErrorKind::DuplicateId, "scenejson_duplicate_id", "the scene contains a duplicate element ID"));
             }
+            for binding in [&e.start_binding, &e.end_binding].into_iter().flatten() {
+                if binding.target.len() > budget.limits.max_id_bytes.min(256) || binding._mode.as_ref().is_some_and(|s| s.len() > 256) {
+                    return Err(ImportError::limit());
+                }
+            }
+            for p in &e.points {
+                for n in p {
+                    if !n.is_finite() || n.abs() > budget.limits.max_coord.min(1_000_000.) {
+                        return Err(bad_number());
+                    }
+                }
+            }
+            if let Some(first) = e.points.first() {
+                let (mut lo, mut hi) = (*first, *first);
+                for p in &e.points {
+                    for axis in 0..2 {
+                        if let (Some(a), Some(z), Some(v)) = (lo.get_mut(axis), hi.get_mut(axis), p.get(axis)) {
+                            *a = a.min(*v);
+                            *z = z.max(*v);
+                        }
+                    }
+                }
+                let [lx, ly] = lo;
+                let [hx, hy] = hi;
+                e.point_centre = [(lx + hx) * 0.5, (ly + hy) * 0.5];
+            }
+            if matches!(e.kind.as_str(), "line" | "arrow") && e.points.is_empty() {
+                return Err(ImportError::new(ErrorKind::Malformed, "scenejson_path_missing", "line and arrow elements require saved points"));
+            }
             for n in [e.x, e.y, e.width, e.height] {
                 if !n.is_finite() || n.abs() > budget.limits.max_coord.min(1_000_000.0) {
                     return Err(bad_number());
@@ -135,6 +224,7 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
             }
             e.angle %= std::f64::consts::TAU;
             if !e.deleted && !matches!(e.kind.as_str(), "line" | "arrow" | "freedraw") && (e.width == 0.0 || e.height == 0.0) {
+                e.degenerate = true;
                 e.width = e.width.max(1.0);
                 e.height = e.height.max(1.0);
                 budget.note("degenerate_shape", &e.id)?;

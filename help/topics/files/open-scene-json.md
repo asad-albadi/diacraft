@@ -15,7 +15,7 @@ A supported scene JSON file opens as a new drawing on the desktop or in the brow
 
 The scene's positions and rotations set the drawing's layout. Camera zoom and scroll settings do not change it. Text remains editable, but its font may be replaced when that font is unavailable. Sketch lines use clean geometry and patterned fills use a solid background colour.
 
-Unsupported elements currently appear as labelled rectangles. Contiguous groups with consistent membership stay grouped. Conflicting or interleaved groups are left ungrouped to preserve drawing order, and the card reports them. Connectors, freehand strokes, pictures and frames are not available yet. Locked shapes remain selectable so you can inspect them; their editing controls are protected.
+Unsupported elements currently appear as labelled rectangles. Contiguous groups with consistent membership stay grouped. Conflicting or interleaved groups are left ungrouped to preserve drawing order, and the card reports them. Lines and arrows keep their saved path points. Curved routes use straight segments. Supported targets use native connection points so attached ends follow edits; binding movement may differ, and missing targets leave free ends. The card reports these approximations. Freehand strokes, pictures and frames are not available yet. Locked shapes remain selectable so you can inspect them; their editing controls are protected.
 
 ## Save the drawing
 

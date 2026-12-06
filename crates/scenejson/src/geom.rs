@@ -21,6 +21,17 @@ pub(crate) struct PageTransform {
 }
 impl Bounds {
     pub fn of(e: &Element) -> Self {
+        if matches!(e.kind.as_str(), "line" | "arrow" | "freedraw")
+            && let Some(first) = e.points.first()
+        {
+            let p = source_point(e, *first);
+            let mut bounds = Self { min: p, max: p };
+            for point in &e.points {
+                let p = source_point(e, *point);
+                bounds.include(Self { min: p, max: p });
+            }
+            return bounds;
+        }
         let (s, c) = e.angle.sin_cos();
         let w = c.abs() * e.width + s.abs() * e.height;
         let h = s.abs() * e.width + c.abs() * e.height;
@@ -55,4 +66,14 @@ impl PageTransform {
     pub fn page_inches(&self) -> (f64, f64) {
         (self.width / 96.0, self.height / 96.0)
     }
+}
+
+/// A saved relative point rotated about the element's original centre, in source coordinates.
+pub(crate) fn source_point(e: &Element, p: [f64; 2]) -> Point {
+    let (s, c) = e.angle.sin_cos();
+    let [x, y] = p;
+    let [cx, cy] = e.point_centre;
+    let dx = x - cx;
+    let dy = y - cy;
+    Point { x: e.x + cx + dx * c - dy * s, y: e.y + cy + dx * s + dy * c }
 }

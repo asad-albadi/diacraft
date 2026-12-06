@@ -26,6 +26,10 @@ pub(crate) fn sentence(n: &Note) -> Option<String> {
         "link_dropped" => "links with unsupported addresses left out",
         "degenerate_shape" => "zero-sized closed shapes given a minimum size",
         "group_flattened" => "groups with conflicting or interleaved membership left ungrouped to preserve drawing order",
+        "binding_approximated" => "endpoints attached with native connection points; binding movement may differ",
+        "binding_unresolved" => "endpoints left free because their targets could not be attached",
+        "curve_approximated" => "curved routes drawn through their saved points as straight segments",
+        "arrow_approximated" => "line ends drawn with a native substitute",
         "element_approximated" => "unsupported elements shown as labelled rectangles",
         _ => return None,
     };
