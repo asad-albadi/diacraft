@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 mod admission;
 mod geometry;
+mod groups;
 mod identity;
 mod styles;
 mod support;

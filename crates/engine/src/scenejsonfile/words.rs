@@ -25,6 +25,7 @@ pub(crate) fn sentence(n: &Note) -> Option<String> {
         "lock_approximated" => "locked elements protected from edits while remaining selectable",
         "link_dropped" => "links with unsupported addresses left out",
         "degenerate_shape" => "zero-sized closed shapes given a minimum size",
+        "group_flattened" => "groups with conflicting or interleaved membership left ungrouped to preserve drawing order",
         "element_approximated" => "unsupported elements shown as labelled rectangles",
         _ => return None,
     };

@@ -99,3 +99,21 @@ fn card_uses_engine_words() {
         assert_eq!(w.query_all_by_label_contains(sentence).count(), 1);
     }
 }
+
+#[test]
+fn grouped_scene_uses_native_children_in_the_window() {
+    let dir = TempDir::new("scene-groups");
+    let mut a = rect("a", 0., 0., 96., 48.);
+    let mut b = rect("b", 96., 0., 96., 48.);
+    a["groupIds"] = json!(["g"]);
+    b["groupIds"] = json!(["g"]);
+    let path = fixture::write(dir.path(), "groups.json", &encoded(&[a, b]));
+    let mut w = edit_window_with([1280., 900.], |app| app.opening_at_start(path));
+    w.rest();
+    let doc = w.state().session().document().unwrap();
+    let group = doc.pages.get(0).unwrap().shapes.get(0).unwrap();
+    assert_eq!(group.kind, diacraft_doc::ShapeType::Group);
+    assert_eq!(group.children.len(), 2);
+    assert!(w.state().import_note().is_some());
+    assert!(!w.state().is_dirty());
+}

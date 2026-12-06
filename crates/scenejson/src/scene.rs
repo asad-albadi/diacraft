@@ -17,6 +17,8 @@ pub(crate) struct Element {
     pub angle: f64,
     #[serde(default, rename = "isDeleted")]
     pub deleted: bool,
+    #[serde(default, rename = "groupIds")]
+    pub groups: Vec<String>,
     #[serde(default, rename = "strokeColor")]
     pub stroke: Setting,
     #[serde(default, rename = "backgroundColor")]
@@ -67,6 +69,18 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
             }
             budget.charge(u64::try_from(raw.len()).map_err(|_| ImportError::limit())?, 1536)?;
             json::object(raw, |key, span| {
+                if key == "groupIds" {
+                    let mut count = 0usize;
+                    json::array(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, |id| {
+                        count = count.checked_add(1).ok_or_else(ImportError::limit)?;
+                        if count > budget.limits.max_group_depth.min(64)
+                            || id.len() > budget.limits.max_id_bytes.min(256).saturating_mul(6).saturating_add(2)
+                        {
+                            return Err(ImportError::limit());
+                        }
+                        budget.charge(u64::try_from(id.len()).map_err(|_| ImportError::limit())?, 512)
+                    })?;
+                }
                 let max = if key == "id" { budget.limits.max_id_bytes.min(256) } else { 256 };
                 if matches!(key, "id" | "type") && span.len() > max.saturating_mul(6).saturating_add(2) {
                     return Err(ImportError::limit());
@@ -100,6 +114,13 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
             let mut e: Element = serde_json::from_slice(raw).map_err(|_| ImportError::malformed())?;
             if e.id.is_empty() || e.id.len() > budget.limits.max_id_bytes.min(256) || e.kind.len() > 256 {
                 return Err(ImportError::limit());
+            }
+            if e.groups.iter().any(|g| g.is_empty() || g.len() > budget.limits.max_id_bytes.min(256)) {
+                return Err(ImportError::new(
+                    ErrorKind::InvalidReference,
+                    "scenejson_group_invalid",
+                    "the scene contains an empty or oversized group ID",
+                ));
             }
             if !ids.insert(e.id.clone()) {
                 return Err(ImportError::new(ErrorKind::DuplicateId, "scenejson_duplicate_id", "the scene contains a duplicate element ID"));

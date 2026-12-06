@@ -1,5 +1,6 @@
 //! Native model assembly after identities and world bounds have been checked.
 mod cells;
+mod groups;
 mod shapes;
 mod styles;
 mod text;
@@ -24,8 +25,10 @@ pub(crate) fn build(scene: Scene, budget: &mut Budget<'_>) -> Result<Document, I
             None => bounds = Some(b),
         }
     }
+    let group_plan = groups::plan(&scene, budget)?;
     let Some(bounds) = bounds else { return Ok(doc) };
     let place = PageTransform::for_bounds(bounds, budget.limits)?;
+    let mut made = Vec::new();
     let page = Arc::make_mut(doc.pages.get_mut(0).ok_or_else(ImportError::malformed)?);
     let (w, h) = place.page_inches();
     let sheet = Arc::make_mut(&mut page.sheet);
@@ -36,8 +39,10 @@ pub(crate) fn build(scene: Scene, budget: &mut Budget<'_>) -> Result<Document, I
             continue;
         }
         let id = u32::try_from(at).map_err(|_| ImportError::limit())?.checked_add(1).ok_or_else(ImportError::limit)?;
-        page.shapes.push(Arc::new(shapes::build(e, id, &place, budget)?));
+        made.try_reserve(1).map_err(|_| crate::scene::memory())?;
+        made.push(shapes::build(e, id, &place, budget)?);
     }
+    page.shapes = groups::assemble(made, group_plan, &place, budget)?;
     for e in scene.elements.iter().filter(|e| !e.deleted && e.kind == "text") {
         if let Some(name) = text::font(e)
             && !doc.fonts.iter().any(|f| f.name_u.as_ref() == name)
