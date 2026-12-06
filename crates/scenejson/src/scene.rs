@@ -26,6 +26,10 @@ pub(crate) struct BoundElement {
 #[derive(Debug, Deserialize)]
 pub(crate) struct Element {
     pub id: String,
+    #[serde(default, rename = "frameId")]
+    pub frame: Option<String>,
+    #[serde(default, rename = "name")]
+    pub name: Option<String>,
     #[serde(default, rename = "fileId")]
     pub file: Option<String>,
     #[serde(default)]
@@ -103,12 +107,29 @@ pub(crate) struct Element {
 }
 pub(crate) struct Scene {
     pub elements: Vec<Element>,
+    pub background: Setting,
 }
 
 pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, ImportError> {
     let mut elements = Vec::new();
     let mut ids = BTreeSet::new();
+    let mut background = Setting::Missing;
     json::object(bytes, |key, range| {
+        if key == "appState" {
+            let raw = bytes.get(range.clone()).ok_or_else(ImportError::malformed)?;
+            if raw != b"null" {
+                json::object(raw, |key, span| {
+                    if key == "viewBackgroundColor" {
+                        if span.len() > 1538 {
+                            return Err(ImportError::limit());
+                        }
+                        background =
+                            serde_json::from_slice(raw.get(span).ok_or_else(ImportError::malformed)?).map_err(|_| ImportError::malformed())?;
+                    }
+                    Ok(())
+                })?;
+            }
+        }
         if key != "elements" {
             return Ok(());
         }
@@ -197,10 +218,10 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                     })?;
                 }
                 let max = if key == "id" { budget.limits.max_id_bytes.min(256) } else { 256 };
-                if matches!(key, "id" | "type" | "containerId" | "fileId") && span.len() > max.saturating_mul(6).saturating_add(2) {
+                if matches!(key, "id" | "type" | "containerId" | "fileId" | "frameId") && span.len() > max.saturating_mul(6).saturating_add(2) {
                     return Err(ImportError::limit());
                 }
-                let cap = if matches!(key, "text" | "originalText" | "link") {
+                let cap = if matches!(key, "text" | "originalText" | "link" | "name") {
                     budget.limits.max_label_bytes.min(1 << 20)
                 } else if matches!(
                     key,
@@ -303,7 +324,7 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
             Ok(())
         })
     })?;
-    Ok(Scene { elements })
+    Ok(Scene { elements, background })
 }
 pub(crate) fn bad_number() -> ImportError {
     ImportError::new(ErrorKind::InvalidNumber, "scenejson_bad_number", "the scene has a nonfinite, negative-sized or out-of-range coordinate")

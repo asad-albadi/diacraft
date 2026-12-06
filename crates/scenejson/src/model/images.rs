@@ -245,6 +245,9 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, table: &MediaTa
     }
     put(&mut sheet.cells, "LinePattern", 0., None, b)?;
     put(&mut sheet.cells, "FillPattern", 0., None, b)?;
+    if matches!(e.opacity,crate::setting::Setting::Number(n) if (0.0..100.0).contains(&n)) {
+        b.note("image_opacity_approximated", &e.id)?;
+    }
     if !matches!(e.crop, crate::setting::Setting::Missing | crate::setting::Setting::Null) {
         b.note("image_crop_approximated", &e.id)?;
     }

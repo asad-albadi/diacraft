@@ -306,3 +306,38 @@ fn embedded_images_survive_writers_and_render() {
         }
     }
 }
+
+#[test]
+fn frame_and_background_survive_native_save_and_export() {
+    let dir = Dir::new();
+    let mut f = rect("frame", 0., 0., 96., 96.);
+    f["type"] = json!("frame");
+    f["name"] = json!("Frame name");
+    let mut c = rect("child", 192., 192., 48., 48.);
+    c["frameId"] = json!("frame");
+    let input = serde_json::to_vec(
+        &json!({"type":"excalidraw","version":2,"elements":[c,f],"appState":{"viewBackgroundColor":"#123456","scrollX":999,"zoom":{"value":100}}}),
+    )
+    .unwrap();
+    let path = dir.write("frames.json", &input);
+    let mut s = Session::new();
+    run(&mut s, "file.open", json!({"path":path}));
+    let d = s.document().unwrap();
+    assert_eq!(d.pages.get(0).unwrap().shapes.get(0).unwrap().children.len(), 2);
+    assert_eq!(d.background_chain(1).len(), 1);
+    let saved = dir.path("frames.diacraft");
+    run(&mut s, "file.save_as", json!({"path":saved}));
+    let mut r = Session::new();
+    run(&mut r, "file.open", json!({"path":saved}));
+    assert_eq!(r.document().unwrap().background_chain(1).len(), 1);
+    run(&mut r, "shape.move", json!({"ids":[3],"dx":0.25,"dy":0.5}));
+    run(&mut r, "edit.undo", json!({}));
+    run(&mut r, "edit.redo", json!({}));
+    let out = dir.path("frames.png");
+    let result = run(&mut r, "file.export", json!({"path":out,"page":1}));
+    assert_eq!(result["skipped"], json!([]));
+    let mut reader = png::Decoder::new(std::io::Cursor::new(std::fs::read(out).unwrap())).read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    reader.next_frame(&mut pixels).unwrap();
+    assert_eq!(&pixels[..3], &[18, 52, 86]);
+}

@@ -1,6 +1,8 @@
 //! Native model assembly after identities and world bounds have been checked.
+mod background;
 mod cells;
 mod connectors;
+mod frames;
 mod freehand;
 mod groups;
 pub(crate) mod images;
@@ -17,7 +19,7 @@ use crate::{
 use diacraft_doc::Document;
 use std::sync::Arc;
 
-pub(crate) fn build(scene: Scene, media: images::MediaTable, budget: &mut Budget<'_>) -> Result<Document, ImportError> {
+pub(crate) fn build(mut scene: Scene, media: images::MediaTable, budget: &mut Budget<'_>) -> Result<Document, ImportError> {
     budget.model(65536)?;
     let mut doc = Document::new_blank();
     let mut bounds = None;
@@ -29,9 +31,14 @@ pub(crate) fn build(scene: Scene, media: images::MediaTable, budget: &mut Budget
             None => bounds = Some(b),
         }
     }
+    let frame_plan = frames::plan(&scene, budget)?;
+    frames::apply(&mut scene, frame_plan, budget)?;
     let group_plan = groups::plan(&scene, budget)?;
     let label_plan = labels::resolve(&scene, budget)?;
-    let Some(bounds) = bounds else { return Ok(doc) };
+    let Some(bounds) = bounds else {
+        background::apply(&mut doc, &scene.background, budget)?;
+        return Ok(doc);
+    };
     let place = PageTransform::for_bounds(bounds, budget.limits)?;
     let mut made = Vec::new();
     let page = Arc::make_mut(doc.pages.get_mut(0).ok_or_else(ImportError::malformed)?);
@@ -66,6 +73,7 @@ pub(crate) fn build(scene: Scene, media: images::MediaTable, budget: &mut Budget
             Arc::make_mut(&mut doc.fonts).push(diacraft_doc::FaceName { name_u: Arc::from(name), raw: Default::default(), ext: Default::default() });
         }
     }
+    background::apply(&mut doc, &scene.background, budget)?;
     doc.check_limits().map_err(|_| ImportError::limit())?;
     Ok(doc)
 }

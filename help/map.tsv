@@ -28,4 +28,4 @@ cmd:window.shapesTips	shapes-window#window	the tile tips
 ribbon:TextTool	edit-text#add-a-text-box	
 cmd:text.box	edit-text#add-a-text-box	
 cmd:shape.set_text	edit-text#start-editing	start or replace a shape's label
-cmd:file.open	open-scene-json	opening scene JSON geometry, groups, connected paths, labels, freehand and pictures on the desktop or in the browser
+cmd:file.open	open-scene-json	opening scene JSON geometry, groups, connected paths, labels, freehand, pictures, frames and backgrounds on the desktop or in the browser

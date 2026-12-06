@@ -16,3 +16,5 @@ mod freehand;
 mod images;
 
 mod image_memory;
+
+mod frames;

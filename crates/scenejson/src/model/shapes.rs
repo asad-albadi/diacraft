@@ -32,9 +32,29 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, budget: &mut Bu
         _ => polygon(&mut section, &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)], w, h, budget)?,
     }
     sheet.push_section(Arc::new(section));
-    if !matches!(e.kind.as_str(), "rectangle" | "ellipse" | "diamond" | "text" | "freedraw" | "line" | "image") {
+    if super::frames::is_frame(&e.kind) {
+        budget.model(8192 + u64::try_from(e.name.as_deref().unwrap_or("Frame").len()).map_err(|_| ImportError::limit())?.saturating_mul(8))?;
+        shape.text = Some(Arc::new(Text {
+            parts: vec![TextPart::Chars(Arc::from(super::text::sanitize(e.name.as_deref().unwrap_or("Frame"))))],
+            ..Default::default()
+        }));
+    } else if !matches!(e.kind.as_str(), "rectangle" | "ellipse" | "diamond" | "text" | "freedraw" | "line" | "image") {
         budget.note("element_approximated", &e.kind)?;
-        shape.text = Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(super::text::sanitize(&e.kind)))], ..Default::default() }));
+        let source = e.text.as_deref().or(e.original_text.as_deref()).unwrap_or("");
+        budget.model(8192 + u64::try_from(source.len()).map_err(|_| ImportError::limit())?.saturating_mul(8))?;
+        let clean = super::text::sanitize(source);
+        if clean != source {
+            budget.note("text_sanitized", &e.id)?;
+        }
+        shape.text = Some(Arc::new(Text {
+            parts: vec![TextPart::Chars(Arc::from(format!(
+                "{}{}{}",
+                super::text::sanitize(&e.kind),
+                if clean.is_empty() { "" } else { "\n" },
+                clean
+            )))],
+            ..Default::default()
+        }));
     }
     super::styles::apply(&mut sheet, e, budget)?;
     shape.sheet = Arc::new(sheet);
