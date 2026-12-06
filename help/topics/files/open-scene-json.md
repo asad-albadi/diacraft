@@ -10,7 +10,7 @@ A supported scene JSON file opens as a new drawing on the desktop or in the brow
 ## Open the file
 
 1. Choose [Open](cmd:file.open) from the File view.
-2. Choose the scene file from Scene JSON drawings. The list accepts `.excalidraw` and `.json`; All files lets you choose a scene with another name.
+2. On the desktop, choose Scene JSON drawings (`.excalidraw` and `.json`), or All files for another name. In the browser, choose Drawings, stencils and templates; some browser choosers show no named filter.
 3. Read the card over the drawing. It lists appearances that were approximated or left out, with counts.
 
 The scene's positions and rotations set the drawing's layout. Camera zoom and scroll settings do not change it. Text remains editable, but its font may be replaced when that font is unavailable. Sketch lines use clean geometry and patterned fills use a solid background colour.
@@ -23,10 +23,11 @@ Choose [Save As](cmd:file.save_as) to give the new drawing a file. The default i
 
 ## Use the command line
 
-Use `diacraft-cli convert scene.json --out drawing.diacraft` to write a native drawing. A `.vsdx` or `.odg` target also works. Use `diacraft-cli export scene.json --out page.svg` for a picture; PNG and PDF are available too. The result keeps the import notes so you can review approximations before using the output.
+Use `diacraft-cli convert scene.json --out drawing.diacraft` to write a native drawing. A `.vsdx` target also works. An `.odg` target currently refuses a scene with a coloured page background; use `.diacraft` or `.vsdx` for that drawing. Use `diacraft-cli export scene.json --out page.svg` for a picture; PNG and PDF are available too. The result keeps the import notes so you can review approximations before using the output.
 
 ## Revision
 
 | Date | Change |
 |---|---|
+| 2026-12-07 | Clarify desktop/browser file filters and coloured-background conversion limits. |
 | 2026-12-06 | Describe opening scene JSON as a new drawing. |

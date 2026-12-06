@@ -8,7 +8,7 @@ The supported envelopes are scene versions 1 and 2 and clipboard envelopes with 
 
 | Source content | Editable result and limits |
 |---|---|
-| Rectangles, ellipses, diamonds | Native geometry and ShapeSheet cells; saved position and rotation preserved |
+| Rectangles, ellipses, diamonds | Native geometry and ShapeSheet cells; saved position and rotation preserved; page fitting includes stroke width |
 | Text | Editable Unicode text, alignment, line height and saved line breaks; unavailable fonts use the normal fallback |
 | Appearance | Solid colours, opacity, line width and dash patterns; sketch marks use clean geometry and patterned fills use a solid background colour |
 | Groups | Consistent contiguous memberships become native groups; conflicting or interleaved memberships flatten to preserve drawing order |
@@ -34,7 +34,7 @@ Only referenced embedded PNG/JPEG data URLs are decoded. Remote image addresses,
 
 ## Commands and verification
 
-Use `file.open` through the UI, engine registry or MCP. Command-line `convert` supports native, VSDX and OpenDocument drawing output; `export` supports PNG, SVG and PDF. The source has no writable baseline, and Save directs the person to Save As.
+Use `file.open` through the UI, engine registry or MCP. Command-line `convert` supports native, VSDX and OpenDocument drawing output; `export` supports PNG, SVG and PDF. OpenDocument output currently refuses a scene with a coloured page background; use native or VSDX output instead. The source has no writable baseline, and Save directs the person to Save As. Explicit Save As follows the selected destination and format: scene extensions cannot be written, but an input named with a writable extension can be replaced if selected explicitly.
 
 [Verification evidence](scene-json-import-evidence.md) records generated cases, commands, measured results and remaining acceptance work. Frame clipping, binding movement and appearance limitations require maintainer acceptance before using this feature as issue-closure evidence. Production availability does not imply that a containing build has been deployed.
 
@@ -42,5 +42,6 @@ Use `file.open` through the UI, engine registry or MCP. Command-line `convert` s
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | minor | Clarify reviewed scene import behaviour and limitations |
 | 2026-12-06 | minor | Clarify editable pen taps, early index funding and shared charged bounds |
 | 2026-12-06 | major | Document native scene mappings and explicit approximation boundaries |

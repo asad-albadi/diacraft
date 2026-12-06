@@ -147,7 +147,7 @@ Freehand points become one editable open polyline per stroke, normalized in its 
 
 Embedded PNG/JPEG files are decoded from validated data URLs with checked output-size estimates and precharged buffers. Validate actual bytes and dimensions, rather than trusting the declared MIME type. Share one `Arc<Media>` per referenced file, avoiding copies for repeated uses. The reader does not depend on L3 render for header parsing: use the existing workspace PNG/JPEG parsing crates within their budgets. Browser and native rendering decode the retained media through the current renderer.
 
-Unsupported codecs, missing files and unsupported crop rectangles create positioned editable placeholder shapes with `image_omitted` or `image_crop_approximated`. Supported flips/rotation are preserved. Global media/memory exhaustion is a hard refusal, not a placeholder loophole. Unreferenced media is skipped without Base64 decoding. No network URLs, SVG scripts or generated HTML are executed/fetched.
+Unsupported codecs and missing files create positioned editable placeholder shapes with `image_omitted`. Unsupported crop rectangles show the whole supported picture in its saved frame and report `image_crop_approximated`. Supported flips/rotation are preserved. Global media/memory exhaustion is a hard refusal, not a placeholder loophole. Unreferenced media is skipped without Base64 decoding. No network URLs, SVG scripts or generated HTML are executed/fetched.
 
 Initial frames are boundaries plus editable names and native grouped children only when that preserves scene stacking and connector behavior; otherwise keep independent editable contents in scene order. Source clipping is not implemented by this slice and is reported with `frame_clipping_approximated`; frame movement coupling lost by flattening is also reported. This is an explicit closure limitation requiring maintainer acceptance. Children outside frames are never lost. Arrows crossing frames remain intact.
 
@@ -206,4 +206,5 @@ The author proposes the numeric budgets, 96-unit scale, one-page layout, strict 
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | minor | Clarify reviewed scene import behaviour and limitations |
 | 2026-12-06 | major | Proposed the native import design and acceptance evidence, including preview and deployed browser checks |

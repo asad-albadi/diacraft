@@ -624,12 +624,13 @@ escaped first, so that a control character in it does not reach a terminal.
 
 **A scene JSON file**. The existing `file.open` command also reads supported scene and saved clipboard JSON by their contents. It opens a new drawing with `file.variant: "excalidraw"`, `file.form: "scene"` or `"clipboard"` and `file.new_from_import: true`. The shared `imported` report lists counted approximations. Save As writes a native drawing; the source has no save baseline. Automation read and write roots apply as they do to every other drawing.
 
-`convert` accepts this input for `.diacraft`, `.vsdx` and `.odg` output and for PNG, SVG and PDF. `export` draws it through the same finished model. Conversion reports `in: "excalidraw"`; both commands keep the scene import report in `imported`, including when the output is a picture. The output cannot replace the input itself. Scene geometry, groups, connected paths/labels, freehand and supported embedded PNG/JPEG pictures use native editable content; [the mapping](scene-json-import.md) lists counted frame/appearance differences and resource limits.
+`convert` accepts this input for `.diacraft`, `.vsdx` and `.odg` output and for PNG, SVG and PDF. An `.odg` target currently refuses a scene with a coloured page background; use `.diacraft` or `.vsdx` instead. `export` draws it through the same finished model. Conversion reports `in: "excalidraw"`; both commands keep the scene import report in `imported`, including when the output is a picture. The output cannot replace the input itself. Scene geometry, groups, connected paths/labels, freehand and supported embedded PNG/JPEG pictures use native editable content; [the mapping](scene-json-import.md) lists counted frame/appearance differences and resource limits.
 
 ## Revision history
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | minor | Clarify reviewed scene import behaviour and limitations |
 | 2026-12-06 | minor | Document complete scene JSON mappings, admission and persistent native relationships |
 | 2026-12-06 | minor | Scene JSON opens through the existing command, with counted import notes and unchanged automation roots |
 | 2026-11-28 | minor | Document the master prompt checked when a native round trip writes a VSDX stencil. |

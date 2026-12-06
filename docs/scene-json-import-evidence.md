@@ -74,6 +74,16 @@ Full post-review `cargo build --workspace --locked` and `cargo xtask ci` passed 
 
 One minor diagnostic wording issue is deferred: the missing-points message names lines and arrows although it also applies to freehand strokes. Production deployment, private-source fidelity and the explicitly approved appearance/clipping/crop approximations were outside the review's acceptance claims. No second reviewer or deployment was performed.
 
+## PR review follow-up
+
+The sixteen inline review findings were checked against the source. Focused regressions cover retained group parents and order-independent depth limits, connector allocation admission, damaged PNG headers, label corner tangents and tiny owners, rounded-corner notes, page-colour resizing and wide-stroke export bounds. The reader suite passes 105 tests (104 integration tests and one unit test); the engine scene suite passes 17, including explicit same-path Save As behavior and the coloured-background OpenDocument refusal. CLI completion no longer offers import-only scene types to roundtrip. The constrained-memory child now requires its address-space limit to succeed. The new standalone fuzz package inherits the workspace lint policy; unrelated fuzz packages were not changed.
+
+Rebuilt AddressSanitizer/coverage targets each completed 601 seconds without crash, timeout or hang artifacts: the reader ran 1,217,710 inputs (seed 173), and relationships ran 35,573 (seed 174). The rebuilt Linux native app again opened both supplied inputs privately, saved/reopened native drawings and exported PNG, SVG and PDF. PNG bytes matched before and after each native round trip, original input hashes stayed unchanged, and both engine/UI panic counters remained zero. Both screenshots and the generated wide-stroke export were inspected. This checks native stability, not exact source-editor appearance.
+
+Full follow-up `cargo build --workspace --locked` and `cargo xtask ci` passed: 19,908 nextest tests passed, 448 skipped, and all 16 CI steps passed with zero skipped steps. All four reader Kani harnesses passed again. Standalone fuzz Clippy passed. Native and WASM release builds passed; the WASM module is 20,835,187 bytes, within the 21 MiB budget. Browser runtime acceptance was not repeated in this follow-up; the earlier Chromium/Firefox checks above remain evidence for their recorded source. Only progress/evidence Markdown changed after the frozen verification fingerprint, followed by fresh documentation checks.
+
+The docs now distinguish ordinary Save from explicit Save As, name the coloured-background OpenDocument limitation, describe the browser chooser separately and align the design with the whole-picture crop approximation. Writing scene JSON remains outside this change. Existing geometry/style modules stay separate without introducing a future writer abstraction. Updating against main after 0.2.6 and production acceptance remain pending.
+
 ## Production acceptance
 
 The production About view at `https://diacraft.app/` was inspected separately in Chromium on 2026-12-06: version 0.2.5, build `dev-74c1308`. Git confirms that commit is an ancestor without the scene reader crate. No input files were uploaded. A production page is not evidence that the feature branch is deployed. No push, merge or deployment has been performed. The changed-feature production acceptance remains pending an authorized deployment of a containing build; local-preview success must be recorded separately.
@@ -82,5 +92,6 @@ The production About view at `https://diacraft.app/` was inspected separately in
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | minor | Record PR review regressions and repeated private native and fuzz checks |
 | 2026-12-06 | minor | Record the independent review, corrected regressions and rebuilt native/web acceptance |
 | 2026-12-06 | major | Record generated tests, resource/proof/fuzz results, native and browser acceptance, and pending production validation |
