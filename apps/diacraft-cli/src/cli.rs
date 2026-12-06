@@ -33,8 +33,24 @@ pub const COMMANDS: [&str; 10] = ["mcp", "run", "commands", "oracle", "export", 
 pub const SHELLS: [&str; 5] = ["bash", "zsh", "fish", "powershell", "elvish"];
 
 /// The types of drawing, stencil and template that `file.open` reads.
-pub const DRAWINGS: [&str; 14] =
-    ["diacraft", "diacraft-stencil", "diacraft-template", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "fodg", "drawio", "dio"];
+pub const DRAWINGS: [&str; 16] = [
+    "diacraft",
+    "diacraft-stencil",
+    "diacraft-template",
+    "vsdx",
+    "vsdm",
+    "vssx",
+    "vssm",
+    "vstx",
+    "vstm",
+    "odg",
+    "otg",
+    "fodg",
+    "drawio",
+    "dio",
+    "excalidraw",
+    "json",
+];
 
 /// The types of picture `export` writes.
 pub const PICTURES: [&str; 3] = ["png", "svg", "pdf"];

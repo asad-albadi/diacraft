@@ -57,7 +57,8 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "path: the drawing, stencil or template file to open (.diacraft, .diacraft-stencil or .diacraft-template, DiaCraft's own, or .vsdx, .vsdm, .vssx, .vssm, .vstx or .vstm), \
              or an OpenDocument drawing (.odg) or drawing template (.otg): the file's own type decides, not its extension, and a flat drawing .fodg is read, saved back as a flat file by file.save, and saved by file.save_as as a .diacraft file, an .odg or a VSDX type, as any drawing is, but never as a .fodg, \
              or a draw.io diagram (.drawio or .dio, and any file whose bytes are one, a .xml among them, since the bytes decide and the window's Open dialog lists only .drawio and .dio): it opens as a new drawing that has no file, \
-             clean and with nothing to undo, which file.save_as writes as a .diacraft file, an .odg or a VSDX type, and the result's imported field says what the open left out, drew plainly or routed again (the diagram's own file is never written); \
+             clean and with nothing to undo, which file.save_as writes as a .diacraft file, an .odg or a VSDX type, and the result's imported field says what the open left out, drew plainly or routed again (the diagram's own file is never written), \
+             or a scene JSON drawing (.excalidraw or .json) or saved clipboard JSON payload: it opens as a new drawing with counted import notes and no source file to save over; \
              edit_template: true to open a template file itself, to change the template (false when left out: a template opens as a new drawing made from it, \
              which has no file until it is saved with file.save_as)",
             always,

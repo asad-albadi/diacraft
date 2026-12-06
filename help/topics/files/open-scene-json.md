@@ -5,12 +5,12 @@ summary: Open a scene JSON file as an editable drawing, read its import notes an
 keywords: scene, json, open, import, drawing, clipboard
 site: no
 ---
-A supported scene JSON file opens as a new drawing. Its rectangles, ellipses, diamonds and text become editable shapes. The file you open stays as it was. A saved clipboard payload uses the same opening command; pasting a payload into an existing drawing is not available yet.
+A supported scene JSON file opens as a new drawing on the desktop or in the browser. Its rectangles, ellipses, diamonds and text become editable shapes. The file you open stays as it was. A saved clipboard payload uses the same opening command; pasting a payload into an existing drawing is not available yet.
 
 ## Open the file
 
 1. Choose [Open](cmd:file.open) from the File view.
-2. Choose the scene file using All files.
+2. Choose the scene file from Scene JSON drawings. The list accepts `.excalidraw` and `.json`; All files lets you choose a scene with another name.
 3. Read the card over the drawing. It lists appearances that were approximated or left out, with counts.
 
 The scene's positions and rotations set the drawing's layout. Camera zoom and scroll settings do not change it. Text remains editable, but its font may be replaced when that font is unavailable. Sketch lines use clean geometry and patterned fills use a solid background colour.
