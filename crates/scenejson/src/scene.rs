@@ -46,6 +46,8 @@ pub(crate) struct Element {
     pub groups: Vec<String>,
     #[serde(default)]
     pub points: Vec<[f64; 2]>,
+    #[serde(default)]
+    pub pressures: Vec<f64>,
     #[serde(default, rename = "startBinding")]
     pub start_binding: Option<Binding>,
     #[serde(default, rename = "endBinding")]
@@ -126,6 +128,16 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                             Ok(())
                         })?;
                     }
+                }
+                if key == "pressures" {
+                    let mut count = 0usize;
+                    json::array(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, |_| {
+                        count += 1;
+                        if count > budget.limits.max_points_each.min(20_000) {
+                            return Err(ImportError::limit());
+                        }
+                        budget.charge(1, 32)
+                    })?;
                 }
                 if key == "points" {
                     let mut count = 0usize;
@@ -248,7 +260,7 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                 let [hx, hy] = hi;
                 e.point_centre = [(lx + hx) * 0.5, (ly + hy) * 0.5];
             }
-            if matches!(e.kind.as_str(), "line" | "arrow") && e.points.is_empty() {
+            if matches!(e.kind.as_str(), "line" | "arrow" | "freedraw") && e.points.is_empty() {
                 return Err(ImportError::new(ErrorKind::Malformed, "scenejson_path_missing", "line and arrow elements require saved points"));
             }
             for n in [e.x, e.y, e.width, e.height] {

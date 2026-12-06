@@ -26,6 +26,8 @@ pub(crate) fn sentence(n: &Note) -> Option<String> {
         "link_dropped" => "links with unsupported addresses left out",
         "degenerate_shape" => "zero-sized closed shapes given a minimum size",
         "group_flattened" => "groups with conflicting or interleaved membership left ungrouped to preserve drawing order",
+        "freehand_approximated" => "freehand strokes drawn as editable clean paths",
+        "pressure_approximated" => "pressure-sensitive strokes drawn at a fixed width",
         "label_approximated" => "editable labels following their owners with native geometry; text layout may differ",
         "label_detached" => "labels kept as free text because their owners have no usable geometry",
         "label_inconsistent" => "stale reverse label references ignored in favour of the text owner",

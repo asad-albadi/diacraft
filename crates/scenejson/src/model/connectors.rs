@@ -143,7 +143,7 @@ pub(super) fn attach(scene: &Scene, shapes: &mut [Shape], b: &mut Budget<'_>) ->
     }
     let mut rows = BTreeMap::new();
     let mut connects = Vec::new();
-    for (source, e) in scene.elements.iter().enumerate().filter(|(_, e)| !e.deleted && is_linear(e)) {
+    for (source, e) in scene.elements.iter().enumerate().filter(|(_, e)| !e.deleted && is_linear(e) && !super::freehand::closed(e)) {
         for (binding, begin) in [(&e.start_binding, true), (&e.end_binding, false)] {
             let Some(binding) = binding else {
                 continue;

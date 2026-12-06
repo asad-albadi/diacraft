@@ -1,0 +1,71 @@
+//! Clean editable vectors for saved strokes and closed lines.
+use super::cells::{formula, put};
+use crate::{
+    ImportError,
+    geom::{PageTransform, Point},
+    scene::Element,
+    work::Budget,
+};
+use diacraft_doc::{Row, Section, Shape};
+use std::sync::Arc;
+pub(super) fn closed(e: &Element) -> bool {
+    e.kind == "line" && e.points.len() > 2 && e.points.first() == e.points.last()
+}
+pub(super) fn build(e: &Element, id: u32, place: &PageTransform, b: &mut Budget<'_>) -> Result<Shape, ImportError> {
+    let mut shape = super::shapes::build(e, id, place, b)?;
+    // The shared shape builder supplies appearance and an editable frame; replace its stand-in outline.
+    shape.text = None;
+    let sheet = Arc::make_mut(&mut shape.sheet);
+    sheet.sections.retain(|s| s.name.as_str() != "Geometry");
+    let (mut min, mut max) = (*e.points.first().ok_or_else(ImportError::malformed)?, *e.points.first().ok_or_else(ImportError::malformed)?);
+    for &[x, y] in &e.points {
+        b.charge(1, 0)?;
+        let [a, z] = &mut min;
+        *a = a.min(x);
+        *z = z.min(y);
+        let [a, z] = &mut max;
+        *a = a.max(x);
+        *z = z.max(y);
+    }
+    let [lx, ly] = min;
+    let [hx, hy] = max;
+    let width = (hx - lx).max(1.);
+    let height = (hy - ly).max(1.);
+    let (sin, cos) = e.angle.sin_cos();
+    let [cx, cy] = e.point_centre;
+    let (dx, dy) = ((lx + hx) * 0.5 - cx, (ly + hy) * 0.5 - cy);
+    let centre = place.map(Point { x: e.x + cx + dx * cos - dy * sin, y: e.y + cy + dx * sin + dy * cos })?;
+    for (key, n) in [("Width", width / 96.), ("Height", height / 96.), ("PinX", centre.x), ("PinY", centre.y)] {
+        put(&mut sheet.cells, key, n, Some("IN"), b)?;
+    }
+    let mut g = Section::new("Geometry", Some(0));
+    b.model(2048)?;
+    put(&mut g.cells, "NoFill", if closed(e) { 0. } else { 1. }, None, b)?;
+    for (at, &[x, y]) in e.points.iter().enumerate() {
+        b.model(2048)?;
+        let mut row = Row {
+            ix: Some(u32::try_from(at).map_err(|_| ImportError::limit())?),
+            row_type: Some(Arc::from(if at == 0 { "MoveTo" } else { "LineTo" })),
+            ..Default::default()
+        };
+        let u = (x - lx) / width;
+        let v = (hy - y) / height;
+        formula(&mut row.cells, "X", &format!("Width*{u:.17}"), (x - lx) / 96., b)?;
+        formula(&mut row.cells, "Y", &format!("Height*{v:.17}"), (hy - y) / 96., b)?;
+        g.rows.push(Arc::new(row));
+    }
+    sheet.push_section(Arc::new(g));
+    if !closed(e) {
+        put(&mut sheet.cells, "FillPattern", 0., None, b)?;
+    }
+    if e.kind == "freedraw" {
+        b.note("freehand_approximated", &e.id)?;
+        if !e.pressures.is_empty() {
+            b.note("pressure_approximated", &e.id)?;
+        }
+    }
+    if hx == lx && hy == ly {
+        b.note("degenerate_shape", &e.id)?;
+    }
+    Ok(shape)
+}

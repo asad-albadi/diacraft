@@ -10,3 +10,5 @@ mod support;
 mod text;
 
 mod labels;
+
+mod freehand;

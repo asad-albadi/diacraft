@@ -32,7 +32,7 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, budget: &mut Bu
         _ => polygon(&mut section, &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)], w, h, budget)?,
     }
     sheet.push_section(Arc::new(section));
-    if !matches!(e.kind.as_str(), "rectangle" | "ellipse" | "diamond" | "text") {
+    if !matches!(e.kind.as_str(), "rectangle" | "ellipse" | "diamond" | "text" | "freedraw" | "line") {
         budget.note("element_approximated", &e.kind)?;
         shape.text = Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(super::text::sanitize(&e.kind)))], ..Default::default() }));
     }

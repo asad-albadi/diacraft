@@ -1,6 +1,7 @@
 //! Native model assembly after identities and world bounds have been checked.
 mod cells;
 mod connectors;
+mod freehand;
 mod groups;
 mod labels;
 mod shapes;
@@ -43,7 +44,13 @@ pub(crate) fn build(scene: Scene, budget: &mut Budget<'_>) -> Result<Document, I
         }
         let id = u32::try_from(at).map_err(|_| ImportError::limit())?.checked_add(1).ok_or_else(ImportError::limit)?;
         made.try_reserve(1).map_err(|_| crate::scene::memory())?;
-        made.push(if connectors::is_linear(e) { connectors::build(e, id, &place, budget)? } else { shapes::build(e, id, &place, budget)? });
+        made.push(if e.kind == "freedraw" || freehand::closed(e) {
+            freehand::build(e, id, &place, budget)?
+        } else if connectors::is_linear(e) {
+            connectors::build(e, id, &place, budget)?
+        } else {
+            shapes::build(e, id, &place, budget)?
+        });
     }
     page.connects = diacraft_doc::Connects::from_vec(connectors::attach(&scene, &mut made, budget)?);
     labels::apply(&scene, &mut made, label_plan, &place, budget)?;

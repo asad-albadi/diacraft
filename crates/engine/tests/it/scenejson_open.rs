@@ -246,3 +246,26 @@ fn bound_label_remains_editable_and_follows_owner_after_reopen() {
         assert!(calc.differed.iter().all(|x| !x.sheet.ends_with("shape:1") || !matches!(x.cell.as_str(), "PinX" | "PinY")), "{:?}", calc.differed);
     }
 }
+
+#[test]
+fn freehand_native_roundtrip_retains_vector_resizing() {
+    let dir = Dir::new();
+    let mut e = rect("stroke", 0., 0., 96., 96.);
+    e["type"] = json!("freedraw");
+    e["points"] = json!([[0, 0], [48, 96], [96, 0]]);
+    let path = dir.write("stroke.json", &encoded(&[e]));
+    let mut s = Session::new();
+    run(&mut s, "file.open", json!({"path":path}));
+    let saved = dir.path("stroke.diacraft");
+    run(&mut s, "file.save_as", json!({"path":saved}));
+    let mut r = Session::new();
+    run(&mut r, "file.open", json!({"path":saved}));
+    run(&mut r, "shape.resize", json!({"id":1,"x":1.,"y":1.,"width":2.,"height":3.}));
+    let d = r.document().unwrap();
+    let sh = d.pages.get(0).unwrap().shapes.get(0).unwrap();
+    assert!(sh.foreign.is_none());
+    let g = sh.sheet.sections.iter().find(|s| s.name.as_str() == "Geometry").unwrap();
+    assert_eq!(g.rows.len(), 3);
+    assert_eq!(g.rows.last().unwrap().cells.get("X").unwrap().value.as_ref().unwrap().number(), Some(2.));
+    assert_eq!(g.rows.get(1).unwrap().cells.get("Y").unwrap().value.as_ref().unwrap().number(), Some(0.));
+}
