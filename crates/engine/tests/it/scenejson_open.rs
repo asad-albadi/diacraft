@@ -445,3 +445,27 @@ fn review_transparent_text_leaves_no_visible_glyphs() {
         assert_eq!(ink > 0, colour != "transparent", "colour {colour}: {ink} ink pixels");
     }
 }
+#[test]
+fn review_inactive_frame_conversion_keeps_native_world_pose_after_group_and_reopen() {
+    let dir = Dir::new();
+    let mut s = crate::blank_session();
+    let a = run(&mut s, "shape.drop", json!({"master":"rectangle","page":1,"x":4.,"y":4.}))["id"].as_u64().unwrap() as u32;
+    let b = run(&mut s, "shape.drop", json!({"master":"ellipse","page":1,"x":7.,"y":6.}))["id"].as_u64().unwrap() as u32;
+    run(&mut s, "sheet.set_cell", json!({"id":a,"cell":"PinX","formula":"IF(TRUE,4,PNTX(PAR(PNT(0,0))))"}));
+    run(&mut s, "sheet.set_cell", json!({"id":a,"cell":"PinY","formula":"IF(TRUE,4,PNTY(LOC(PNT(0,0))))"}));
+    let corners = |s: &Session| diacraft_engine::draw::shape_corners(s.document().unwrap(), 1, a).unwrap();
+    let before = corners(&s);
+    run(&mut s, "shape.group", json!({"ids":[a,b]}));
+    for (got, want) in corners(&s).iter().zip(&before) {
+        assert!((got.0 - want.0).abs() < 1e-7 && (got.1 - want.1).abs() < 1e-7, "{got:?} != {want:?}");
+    }
+    let all = diacraft_calc::recalc_all(s.document().unwrap(), &Default::default());
+    assert!(all.differed.iter().all(|v| !matches!(v.cell.as_str(), "PinX" | "PinY")), "{:?}", all.differed);
+    let path = dir.path("ordinary.diacraft");
+    run(&mut s, "file.save_as", json!({"path":path}));
+    let mut again = Session::new();
+    run(&mut again, "file.open", json!({"path":path}));
+    for (got, want) in corners(&again).iter().zip(&before) {
+        assert!((got.0 - want.0).abs() < 1e-7 && (got.1 - want.1).abs() < 1e-7, "{got:?} != {want:?}");
+    }
+}

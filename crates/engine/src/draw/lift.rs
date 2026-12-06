@@ -157,11 +157,7 @@ fn plan_one(reader: &Reader<'_>, item: &Lift, glued: &HashSet<(u32, bool)>, plan
             .resolver()
             .resolve(&sheet, &CellAddr::direct(name))
             .and_then(|found| found.formula.cell)
-            .and_then(|cell| cell.formula.text())
-            .is_some_and(|text| {
-                let upper = text.to_ascii_uppercase();
-                upper.contains("PAR(") || upper.contains("LOC(")
-            });
+            .is_some_and(|cell| parent_coordinate_pin(&cell.formula, name));
         if frame_aware {
             if (now - was).abs() > SAME_PLACE {
                 plan.cached.push((sheet.clone(), name, now));
@@ -180,6 +176,33 @@ fn plan_one(reader: &Reader<'_>, item: &Lift, glued: &HashSet<(u32, bool)>, plan
         }
     }
     Ok(())
+}
+
+/// Only a known parent-coordinate projection adjusts itself when reparented. A frame call in
+/// an inactive IF arm, a string or arbitrary scalar arithmetic says nothing about the result's frame.
+fn parent_coordinate_pin(formula: &FormulaSlot, name: &str) -> bool {
+    use diacraft_formula::{BinaryOp, Expr};
+    let FormulaSlot::Local(formula) = formula else {
+        return false;
+    };
+    let Ok(expr) = &formula.ast else {
+        return false;
+    };
+    let literal = |e: &Expr| matches!(e, Expr::Number(_)) || matches!(e, Expr::Unary(_, v) if matches!(v.as_ref(), Expr::Number(_)));
+    let expr = match expr {
+        Expr::Binary(BinaryOp::Add | BinaryOp::Sub, point, offset) if literal(offset) => point.as_ref(),
+        other => other,
+    };
+    let Expr::Call(component) = expr else {
+        return false;
+    };
+    if !component.qualifiers.is_empty() || !component.is(if name == "PinX" { "PNTX" } else { "PNTY" }) {
+        return false;
+    }
+    let [Some(Expr::Call(parent))] = component.args.as_slice() else {
+        return false;
+    };
+    parent.qualifiers.is_empty() && parent.is("PAR") && matches!(parent.args.as_slice(), [Some(_)])
 }
 
 /// Carries shapes to the frames they are to be in: writes the cells that change, as a drag writes them. `glued` says which
