@@ -432,3 +432,16 @@ fn review_pen_taps_have_visible_coloured_ink() {
         assert!(reds > 30, "no translucent red dot in {w}x{h}: {reds}");
     }
 }
+#[test]
+fn review_transparent_text_leaves_no_visible_glyphs() {
+    for colour in ["transparent", "#000000"] {
+        let mut e = rect("text", 0., 0., 180., 50.);
+        e["type"] = json!("text");
+        e["text"] = json!("Visible control");
+        e["fontSize"] = json!(30);
+        e["strokeColor"] = json!(colour);
+        let (_, _, pixels) = exported_scene_pixels(&[e]);
+        let ink = pixels.as_chunks::<3>().0.iter().filter(|p| p.iter().any(|v| *v < 240)).count();
+        assert_eq!(ink > 0, colour != "transparent", "colour {colour}: {ink} ink pixels");
+    }
+}

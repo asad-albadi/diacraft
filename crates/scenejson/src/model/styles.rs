@@ -49,7 +49,7 @@ pub(super) fn apply(sheet: &mut Sheet, e: &Element, b: &mut Budget<'_>) -> Resul
     put(&mut sheet.cells, "LineWeight", width, Some("IN"), b)?;
     let trans = 1. - number(&e.opacity, 100., 0., 100., b)? / 100.;
     for name in ["LineColorTrans", "FillForegndTrans"] {
-        put(&mut sheet.cells, name, trans, None, b)?;
+        put(&mut sheet.cells, name, if name == "LineColorTrans" && stroke == "transparent" { 1. } else { trans }, None, b)?;
     }
     if number(&e.roughness, 0., 0., 10., b)? > 0. {
         b.note("sketch_approximated", &e.id)?;
