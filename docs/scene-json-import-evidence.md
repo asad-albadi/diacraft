@@ -54,6 +54,26 @@ The final reader suite has 94 passing tests, including public-record compatibili
 
 `cargo build --workspace --locked`, `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, the release native build and `cargo xtask site --web` passed. Full `cargo xtask ci` passed all 16 steps with zero skipped steps: 19,890 nextest tests passed (448 excluded/ignored tests skipped), doctests passed, and assets, brands, docs, help, site, dependency policy, licence freshness, parity, layers and WASM Clippy passed. Kani code generation was included; the separate full proof run is recorded above. The final independent branch review follows this implementation gate and is recorded separately below. The earlier interrupted CI attempt had no final result; only the successful complete retry supplies this evidence.
 
+## Independent branch review and corrections
+
+A fresh read-only branch review on `062bcb2..072a2c8` found five important issues. Each was reproduced before its correction, in one fix pass:
+
+| Finding | Regression and observed failure | Targeted correction evidence |
+|---|---|---|
+| Single/coincident-point pen strokes disappeared | `review_pen_taps_have_visible_coloured_ink`: zero coloured pixels | Both forms export a translucent red native dot using stroke width and colour |
+| Early identity/reference indexes ran before their reservation | `a_late_duplicate_pays_for_id_tree_comparisons_before_refusal`: zero identity lookups; early invalid media had no reference reservation | Identity insertions charge first; remaining index reservation precedes media, crediting only already-paid identities; tight-budget refusal counters checked |
+| Nested groups repeated path bounds work | `long_path_bounds_are_walked_once_regardless_of_group_depth`: no charged point visits | One charged bounds walk at depths 0, 1, 8 and 32; temporary bounds reused for group memberships |
+| A frame call in an inactive pin-formula branch moved ordinary native shapes | `review_inactive_frame_conversion_keeps_native_world_pose_after_group_and_reopen`: corners moved from (3.25, 3.5) to (6.5, 7) | Retain only parsed parent-coordinate projections with literal offsets; group/recalculate/native reopen keeps the ordinary shape in place, and imported-label regression still passes |
+| Transparent text became opaque black glyphs | `review_transparent_text_leaves_no_visible_glyphs`: 1,593 ink pixels | Transparent text exports no glyph ink; the opaque control remains visible |
+
+The reader suite passed 97/97 and the engine scene integration suite passed 14/14 after these corrections; workspace all-target Clippy passed. The final reader proof run again verified all four harnesses. Final rebuilt AddressSanitizer/coverage fuzz targets each exited successfully after 601 seconds with the same limits as above: `scenejson_read` ran 1,621,113 inputs (seed 270029, 517 MiB reported RSS), and `scenejson_relationships` ran 37,684 inputs (seed 270030, 565 MiB RSS). Neither produced a crash/hang/timeout artifact. The reviewed reader also passed its Rust 1.95.0 check. The rebuilt Linux native release repeated the full mixed-scene acceptance in both light and dark UI, then opened an original clipboard envelope containing singleton/coincident taps and transparent text, saved/reopened it and exported a PNG. Native screenshots and the export show the two correctly coloured dots and only the visible caption. Panic counters remained zero.
+
+The reviewed local WASM package is version 0.2.5 from source commit `77eab2f`, with a 20,832,305-byte module in three parts. Chromium 158 and Firefox 161 rechecks showed the same two dots and hidden text, editable pointer movement/resizing, undo/redo and native download/reopen. Both profiles retained empty localStorage. Firefox used the chooser to reopen; Chromium used file-host drop after its headless chooser auto-cancel caused a stale WebDriver element. These targeted rechecks supplement the earlier full browser matrix; the OS File System Access picker remains unverified. All six `web-dpr` scenarios passed again on the rebuilt package.
+
+Full post-review `cargo build --workspace --locked` and `cargo xtask ci` passed on the reviewed Rust/manifest/lock fingerprint: 19,896/19,896 nextest tests passed (448 skipped tests), doctests passed and all 16 CI steps passed with zero skipped steps, including normal/WASM Clippy, fuzz/Kani code generation, dependency policy, licence freshness and documentation/layer gates. Only the final evidence text changed afterward; the fingerprint verifier and final documentation gates were rerun. The five review fixes are committed individually as `c084b6c`, `e71e0cd`, `14e6c25`, `d2882a3` and `77eab2f`; no second review was substituted for their failing-then-passing regressions and green full suite. The earlier full-workspace proof and acceptance records remain evidence for that earlier source, rather than a claim that every runtime check was repeated after these fixes.
+
+One minor diagnostic wording issue is deferred: the missing-points message names lines and arrows although it also applies to freehand strokes. Production deployment, private-source fidelity and the explicitly approved appearance/clipping/crop approximations were outside the review's acceptance claims. No second reviewer or deployment was performed.
+
 ## Production acceptance
 
 The production About view at `https://diacraft.app/` was inspected separately in Chromium on 2026-12-06: version 0.2.5, build `dev-74c1308`. Git confirms that commit is an ancestor without the scene reader crate. No input files were uploaded. A production page is not evidence that the feature branch is deployed. No push, merge or deployment has been performed. The changed-feature production acceptance remains pending an authorized deployment of a containing build; local-preview success must be recorded separately.
@@ -62,4 +82,5 @@ The production About view at `https://diacraft.app/` was inspected separately in
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-06 | minor | Record the independent review, corrected regressions and rebuilt native/web acceptance |
 | 2026-12-06 | major | Record generated tests, resource/proof/fuzz results, native and browser acceptance, and pending production validation |
