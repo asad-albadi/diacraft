@@ -190,3 +190,59 @@ fn connected_scene_endpoint_follows_native_target_edits_and_reopen() {
     follows(&reopened);
     assert_eq!(std::fs::read(path).unwrap(), bytes);
 }
+
+#[test]
+fn bound_label_remains_editable_and_follows_owner_after_reopen() {
+    fn pin(s: &Session) -> (f64, f64) {
+        let d = s.document().unwrap();
+        let r = d.find_shape(diacraft_doc::Owner::Page(1), 1).unwrap();
+        let cells = &d.shape(&r).unwrap().sheet.cells;
+        let n = |k| cells.get(k).unwrap().value.as_ref().unwrap().number().unwrap();
+        (n("PinX"), n("PinY"))
+    }
+    for kind in ["rectangle", "arrow"] {
+        let dir = Dir::new();
+        let mut t = rect("text", 36., 36., 24., 24.);
+        t["type"] = json!("text");
+        t["text"] = json!("λ label");
+        t["containerId"] = json!("owner");
+        let mut o = rect("owner", 0., 0., 96., 96.);
+        o["type"] = json!(kind);
+        if kind == "arrow" {
+            o["points"] = json!([[0, 0], [96, 0], [96, 96]]);
+        }
+        let path = dir.write("labels.json", &encoded(&[t, o]));
+        let mut s = Session::new();
+        run(&mut s, "file.open", json!({"path":path}));
+        let before = pin(&s);
+        run(&mut s, "shape.set_text", json!({"id":1,"text":"changed λ"}));
+        run(&mut s, "shape.move", json!({"ids":[2],"dx":0.5,"dy":0.25}));
+        let after = pin(&s);
+        if kind == "rectangle" {
+            assert!((after.0 - before.0 - 0.5).abs() < 1e-7);
+            assert!((after.1 - before.1 - 0.25).abs() < 1e-7);
+        } else {
+            assert_ne!(after, before);
+        }
+        let calc = diacraft_calc::recalc_all(s.document().unwrap(), &Default::default());
+        assert!(calc.differed.iter().all(|x| !x.sheet.ends_with("shape:1") || !matches!(x.cell.as_str(), "PinX" | "PinY")), "{:?}", calc.differed);
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(pin(&s), before);
+        run(&mut s, "edit.redo", json!({}));
+        assert_eq!(pin(&s), after);
+        run(&mut s, "shape.group", json!({"ids":[1,2]}));
+        let saved = dir.path("labels.diacraft");
+        run(&mut s, "file.save_as", json!({"path":saved}));
+        let mut r = Session::new();
+        run(&mut r, "file.open", json!({"path":saved}));
+        let before = pin(&r);
+        run(&mut r, "shape.move", json!({"ids":[2],"dx":0.25,"dy":0.}));
+        if kind == "rectangle" {
+            assert!((pin(&r).0 - before.0 - 0.25).abs() < 1e-7);
+        } else {
+            assert_ne!(pin(&r), before);
+        }
+        let calc = diacraft_calc::recalc_all(r.document().unwrap(), &Default::default());
+        assert!(calc.differed.iter().all(|x| !x.sheet.ends_with("shape:1") || !matches!(x.cell.as_str(), "PinX" | "PinY")), "{:?}", calc.differed);
+    }
+}

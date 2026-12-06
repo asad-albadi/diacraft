@@ -8,3 +8,5 @@ mod identity;
 mod styles;
 mod support;
 mod text;
+
+mod labels;

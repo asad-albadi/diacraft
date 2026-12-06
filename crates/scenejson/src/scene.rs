@@ -18,8 +18,20 @@ pub(crate) struct Binding {
     pub _mode: Option<String>,
 }
 #[derive(Debug, Deserialize)]
+pub(crate) struct BoundElement {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+}
+#[derive(Debug, Deserialize)]
 pub(crate) struct Element {
     pub id: String,
+    #[serde(default, rename = "containerId")]
+    pub container: Option<String>,
+    #[serde(default, rename = "boundElements")]
+    pub bound: Option<Vec<BoundElement>>,
+    #[serde(default, rename = "labelPosition")]
+    pub label_position: Option<f64>,
     #[serde(rename = "type")]
     pub kind: String,
     pub x: f64,
@@ -98,6 +110,23 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
             }
             budget.charge(u64::try_from(raw.len()).map_err(|_| ImportError::limit())?, 1536)?;
             json::object(raw, |key, span| {
+                if key == "boundElements" {
+                    let v = raw.get(span.clone()).ok_or_else(ImportError::malformed)?;
+                    if v != b"null" {
+                        let mut count = 0usize;
+                        json::array(v, |item| {
+                            count += 1;
+                            if count > budget.limits.max_elements.min(100_000) {
+                                return Err(ImportError::limit());
+                            }
+                            budget.charge(1, 1024)?;
+                            if item.len() > 4096 {
+                                return Err(ImportError::limit());
+                            }
+                            Ok(())
+                        })?;
+                    }
+                }
                 if key == "points" {
                     let mut count = 0usize;
                     json::array(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, |_| {
@@ -140,7 +169,7 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                     })?;
                 }
                 let max = if key == "id" { budget.limits.max_id_bytes.min(256) } else { 256 };
-                if matches!(key, "id" | "type") && span.len() > max.saturating_mul(6).saturating_add(2) {
+                if matches!(key, "id" | "type" | "containerId") && span.len() > max.saturating_mul(6).saturating_add(2) {
                     return Err(ImportError::limit());
                 }
                 let cap = if matches!(key, "text" | "originalText" | "link") {
@@ -184,6 +213,14 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
             }
             if !ids.insert(e.id.clone()) {
                 return Err(ImportError::new(ErrorKind::DuplicateId, "scenejson_duplicate_id", "the scene contains a duplicate element ID"));
+            }
+            if e.container.as_ref().is_some_and(|s| s.len() > budget.limits.max_id_bytes.min(256))
+                || e.bound.iter().flatten().any(|v| v.id.len() > budget.limits.max_id_bytes.min(256) || v.kind.len() > 256)
+            {
+                return Err(ImportError::limit());
+            }
+            if e.label_position.is_some_and(|v| !v.is_finite() || !(0.0..=1.0).contains(&v)) {
+                return Err(bad_number());
             }
             for binding in [&e.start_binding, &e.end_binding].into_iter().flatten() {
                 if binding.target.len() > budget.limits.max_id_bytes.min(256) || binding._mode.as_ref().is_some_and(|s| s.len() > 256) {

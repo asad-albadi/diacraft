@@ -2,6 +2,7 @@
 mod cells;
 mod connectors;
 mod groups;
+mod labels;
 mod shapes;
 mod styles;
 mod text;
@@ -27,6 +28,7 @@ pub(crate) fn build(scene: Scene, budget: &mut Budget<'_>) -> Result<Document, I
         }
     }
     let group_plan = groups::plan(&scene, budget)?;
+    let label_plan = labels::resolve(&scene, budget)?;
     let Some(bounds) = bounds else { return Ok(doc) };
     let place = PageTransform::for_bounds(bounds, budget.limits)?;
     let mut made = Vec::new();
@@ -44,6 +46,7 @@ pub(crate) fn build(scene: Scene, budget: &mut Budget<'_>) -> Result<Document, I
         made.push(if connectors::is_linear(e) { connectors::build(e, id, &place, budget)? } else { shapes::build(e, id, &place, budget)? });
     }
     page.connects = diacraft_doc::Connects::from_vec(connectors::attach(&scene, &mut made, budget)?);
+    labels::apply(&scene, &mut made, label_plan, &place, budget)?;
     page.shapes = groups::assemble(made, group_plan, &place, budget)?;
     for e in scene.elements.iter().filter(|e| !e.deleted && e.kind == "text") {
         if let Some(name) = text::font(e)

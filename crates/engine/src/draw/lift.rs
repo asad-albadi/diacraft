@@ -150,8 +150,26 @@ fn plan_one(reader: &Reader<'_>, item: &Lift, glued: &HashSet<(u32, bool)>, plan
         return Ok(());
     }
     let (pin, angle, flip_x, flip_y) = item.by.lift(&pose);
-    push_length(writes, &sheet, "PinX", pose.pin.0, pin.0);
-    push_length(writes, &sheet, "PinY", pose.pin.1, pin.1);
+    // Frame-aware pins (including attached text) recalculate in their new parent.
+    // Carry their caches exactly as for glued connector ends, retaining the formulas.
+    for (name, was, now) in [("PinX", pose.pin.0, pin.0), ("PinY", pose.pin.1, pin.1)] {
+        let frame_aware = reader
+            .resolver()
+            .resolve(&sheet, &CellAddr::direct(name))
+            .and_then(|found| found.formula.cell)
+            .and_then(|cell| cell.formula.text())
+            .is_some_and(|text| {
+                let upper = text.to_ascii_uppercase();
+                upper.contains("PAR(") || upper.contains("LOC(")
+            });
+        if frame_aware {
+            if (now - was).abs() > SAME_PLACE {
+                plan.cached.push((sheet.clone(), name, now));
+            }
+        } else {
+            push_length(writes, &sheet, name, was, now);
+        }
+    }
     let angle = tidy_angle(angle);
     if !same_angle(angle, pose.angle) {
         writes.push(Write { sheet: sheet.clone(), name: "Angle", kind: Kind::Angle, value: angle });
