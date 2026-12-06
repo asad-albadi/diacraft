@@ -115,6 +115,7 @@ pub fn read_counted(bytes: &[u8], limits: &Limits, work: &mut ReadWork) -> Resul
         budget.charge(count.checked_mul(8).ok_or_else(ImportError::limit)?, count.checked_mul(3).ok_or_else(ImportError::limit)?)?;
         budget.report.form = inspect_counted(bytes, limits, &mut budget.report.work)?;
         let scene = scene::decode(json::clean(bytes), &mut budget)?;
+        work::indexes(&scene, &mut budget)?;
         let media = model::images::decode_referenced(json::clean(bytes), &scene, &mut budget)?;
         model::build(scene, media, &mut budget)
     })();

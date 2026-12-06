@@ -290,6 +290,7 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                     "the scene contains an empty or oversized group ID",
                 ));
             }
+            budget.identity(e.id.len(), ids.len())?;
             if !ids.insert(e.id.clone()) {
                 return Err(ImportError::new(ErrorKind::DuplicateId, "scenejson_duplicate_id", "the scene contains a duplicate element ID"));
             }

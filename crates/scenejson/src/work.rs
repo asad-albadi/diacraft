@@ -18,10 +18,18 @@ pub(crate) struct Budget<'a> {
     pub limits: &'a Limits,
     pub report: Report,
     live: u64,
+    identity_lookups: u64,
+    identity_comparisons: u64,
 }
 impl<'a> Budget<'a> {
     pub fn new(limits: &'a Limits, form: Form) -> Self {
-        Self { limits, report: Report { form, notes: Default::default(), work: Default::default() }, live: 0 }
+        Self {
+            limits,
+            report: Report { form, notes: Default::default(), work: Default::default() },
+            live: 0,
+            identity_lookups: 0,
+            identity_comparisons: 0,
+        }
     }
     pub fn charge(&mut self, work: u64, bytes: u64) -> Result<(), ImportError> {
         let total = grant(self.report.work.total, work, self.limits.max_work.min(250_000_000)).ok_or_else(ImportError::limit)?;
@@ -47,6 +55,17 @@ impl<'a> Budget<'a> {
     pub fn model(&mut self, bytes: u64) -> Result<(), ImportError> {
         self.charge(1, bytes)?;
         self.report.work.model_bytes = self.report.work.model_bytes.checked_add(bytes).ok_or_else(ImportError::limit)?;
+        Ok(())
+    }
+    /// Identity insertion happens during decoding, before the remaining index passes can be reserved.
+    pub fn identity(&mut self, key_bytes: usize, entries: usize) -> Result<(), ImportError> {
+        let before = self.report.work.comparisons;
+        self.lookup(key_bytes, entries)?;
+        self.identity_lookups = self.identity_lookups.checked_add(1).ok_or_else(ImportError::limit)?;
+        self.identity_comparisons = self
+            .identity_comparisons
+            .checked_add(self.report.work.comparisons.checked_sub(before).ok_or_else(ImportError::limit)?)
+            .ok_or_else(ImportError::limit)?;
         Ok(())
     }
     pub fn note(&mut self, suffix: &str, example: &str) -> Result<(), ImportError> {
@@ -95,6 +114,9 @@ pub(crate) fn indexes(scene: &crate::scene::Scene, b: &mut Budget<'_>) -> Result
     let levels = u64::from(64 - items.max(1).leading_zeros());
     let lookups = items.checked_mul(32).ok_or_else(ImportError::limit)?;
     let comparisons = bytes.checked_mul(levels).and_then(|n| n.checked_mul(32)).ok_or_else(ImportError::limit)?;
+    // Credit only the identity construction already paid during decoding, never file-table probes.
+    let lookups = lookups.saturating_sub(b.identity_lookups);
+    let comparisons = comparisons.saturating_sub(b.identity_comparisons);
     b.charge(lookups.checked_add(comparisons).ok_or_else(ImportError::limit)?, 0)?;
     b.report.work.lookups = b.report.work.lookups.checked_add(lookups).ok_or_else(ImportError::limit)?;
     b.report.work.comparisons = b.report.work.comparisons.checked_add(comparisons).ok_or_else(ImportError::limit)?;

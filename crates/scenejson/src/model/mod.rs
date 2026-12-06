@@ -20,7 +20,6 @@ use diacraft_doc::Document;
 use std::sync::Arc;
 
 pub(crate) fn build(mut scene: Scene, media: images::MediaTable, budget: &mut Budget<'_>) -> Result<Document, ImportError> {
-    crate::work::indexes(&scene, budget)?;
     budget.model(65536)?;
     let mut doc = Document::new_blank();
     let mut bounds = None;

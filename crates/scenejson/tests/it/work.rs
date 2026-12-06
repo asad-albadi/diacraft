@@ -39,3 +39,34 @@ fn ignored_file_keys_pay_for_reference_lookups() {
     read_counted(&serde_json::to_vec(&v).unwrap(), &Limits::default(), &mut b).unwrap();
     assert!(b.lookups > a.lookups);
 }
+
+#[test]
+fn a_late_duplicate_pays_for_id_tree_comparisons_before_refusal() {
+    let prefix = "shared".repeat(35);
+    let mut elements = (0..128).map(|i| rect(&format!("{prefix}{i:04}"), 0., 0., 1., 1.)).collect::<Vec<_>>();
+    elements.push(elements.last().unwrap().clone());
+    let bytes = encoded(&elements);
+    let mut w = ReadWork::default();
+    let e = read_counted(&bytes, &Limits::default(), &mut w).unwrap_err();
+    assert!(e.words.contains("duplicate"));
+    assert_eq!(w.lookups, elements.len() as u64);
+    assert!(w.comparisons > 128 * prefix.len() as u64);
+    let limits = Limits { max_work: w.total - 1, ..Default::default() };
+    let mut tight = ReadWork::default();
+    let e = read_counted(&bytes, &limits, &mut tight).unwrap_err();
+    assert!(e.words.contains("limit"), "{e}");
+    assert!(tight.total <= limits.max_work);
+    assert!(tight.lookups < w.lookups);
+}
+#[test]
+fn image_reference_indexes_are_reserved_before_media_validation() {
+    let mut image = rect("a", 0., 0., 1., 1.);
+    image["type"] = serde_json::json!("image");
+    image["fileId"] = serde_json::json!("f".repeat(200));
+    let mut v: serde_json::Value = serde_json::from_slice(&encoded(&[image])).unwrap();
+    v["files"] = serde_json::json!([]);
+    let mut w = ReadWork::default();
+    let e = read_counted(&serde_json::to_vec(&v).unwrap(), &Limits::default(), &mut w).unwrap_err();
+    assert!(e.words.contains("damaged") || e.class == "scenejson_malformed", "{e}");
+    assert!(w.lookups > 1 && w.comparisons >= 200);
+}
