@@ -63,3 +63,13 @@ fn missing_and_remote_media_remain_inert() {
         assert!(r.doc.pages.get(0).unwrap().shapes.get(0).unwrap().foreign.is_none());
     }
 }
+
+#[test]
+fn a_damaged_png_without_ihdr_is_a_placeholder_not_a_pixel_refusal() {
+    let mut bytes = png();
+    bytes[12..16].copy_from_slice(b"JUNK");
+    bytes[16..20].copy_from_slice(&100_000u32.to_be_bytes());
+    bytes[20..24].copy_from_slice(&100_000u32.to_be_bytes());
+    let r = read(&scene(&[image("a", "pic")], &bytes, "image/png"), &Limits::default()).unwrap();
+    assert_eq!(r.report.notes.get("scenejson_image_unavailable").map(|v| v.count), Some(1));
+}

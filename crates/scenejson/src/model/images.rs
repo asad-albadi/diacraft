@@ -91,6 +91,9 @@ fn b64(s: &str, b: &mut Budget<'_>) -> Result<Option<Vec<u8>>, ImportError> {
 }
 fn dimensions(bytes: &[u8]) -> Option<(&'static str, u32, u32)> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        if bytes.len() < 33 || bytes.get(8..16)? != b"\0\0\0\rIHDR" {
+            return None;
+        }
         let a: [u8; 4] = bytes.get(16..20)?.try_into().ok()?;
         let z: [u8; 4] = bytes.get(20..24)?.try_into().ok()?;
         return Some(("image/png", u32::from_be_bytes(a), u32::from_be_bytes(z)));
