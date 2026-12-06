@@ -165,7 +165,7 @@ pub(crate) fn decode_referenced(bytes: &[u8], scene: &Scene, b: &mut Budget<'_>)
         }
         let files = bytes.get(span).ok_or_else(ImportError::malformed)?;
         json::object(files, |id, range| {
-            b.charge(1, 0)?;
+            b.lookup(id.len(), referenced.len())?;
             if !referenced.contains(id) {
                 return Ok(());
             }
@@ -175,6 +175,19 @@ pub(crate) fn decode_referenced(bytes: &[u8], scene: &Scene, b: &mut Budget<'_>)
             b.charge(1, 1024)?;
             table.insert(id.to_owned(), None);
             let raw = files.get(range).ok_or_else(ImportError::malformed)?;
+            let mut fields = std::collections::BTreeSet::new();
+            json::object(raw, |key, span| {
+                if matches!(key, "dataURL" | "mimeType") {
+                    if !fields.insert(key.to_owned()) {
+                        return Err(ImportError::malformed());
+                    }
+                    json::capped_string(
+                        raw.get(span).ok_or_else(ImportError::malformed)?,
+                        if key == "mimeType" { 256 } else { (b.limits.max_image_bytes.min(16 << 20) / 3 + 1).saturating_mul(4).saturating_add(64) },
+                    )?;
+                }
+                Ok(())
+            })?;
             let Ok(file) = serde_json::from_slice::<File<'_>>(raw) else {
                 return Ok(());
             };
@@ -205,6 +218,8 @@ pub(crate) fn decode_referenced(bytes: &[u8], scene: &Scene, b: &mut Budget<'_>)
             }
             // Includes decoder work buffers and the temporary decoded pixels; encoded model bytes remain held.
             b.charge(count.saturating_mul(16), count.checked_mul(24).ok_or_else(ImportError::limit)?)?;
+            // A tiny bitmap still needs decoder tables, an inflate window and MCU padding.
+            b.charge(1, 256 << 10)?;
             if !valid(&data, mime, b)? {
                 return Ok(());
             }
@@ -212,7 +227,7 @@ pub(crate) fn decode_referenced(bytes: &[u8], scene: &Scene, b: &mut Budget<'_>)
                 b.note("image_mime_mismatch", id)?;
             }
             b.model(u64::try_from(data.len()).map_err(|_| ImportError::limit())?.saturating_add(2048))?;
-            let part = format!("visio/media/scene{}.{}", table.len(), if mime == "image/png" { "png" } else { "jpg" });
+            let part = format!("visio/media/scene{}.{}", table.len(), if mime == "image/png" { "png" } else { "jpg" }); // brand-ok: a media part name for VSDX interoperability
             table.insert(id.to_owned(), Some(Arc::new(Media { part: Arc::from(part), content_type: Arc::from(mime), bytes: Arc::from(data) })));
             Ok(())
         })

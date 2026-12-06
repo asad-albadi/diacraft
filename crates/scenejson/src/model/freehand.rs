@@ -48,15 +48,18 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, b: &mut Budget<
             row_type: Some(Arc::from(if at == 0 { "MoveTo" } else { "LineTo" })),
             ..Default::default()
         };
-        let u = (x - lx) / width;
-        let v = (hy - y) / height;
-        formula(&mut row.cells, "X", &format!("Width*{u:.17}"), (x - lx) / 96., b)?;
-        formula(&mut row.cells, "Y", &format!("Height*{v:.17}"), (hy - y) / 96., b)?;
+        let u = if hx == lx { 0.5 } else { (x - lx) / width };
+        let v = if hy == ly { 0.5 } else { (hy - y) / height };
+        formula(&mut row.cells, "X", &format!("Width*{u:.17}"), width * u / 96., b)?;
+        formula(&mut row.cells, "Y", &format!("Height*{v:.17}"), height * v / 96., b)?;
         g.rows.push(Arc::new(row));
     }
     sheet.push_section(Arc::new(g));
     if !closed(e) {
         put(&mut sheet.cells, "FillPattern", 0., None, b)?;
+    }
+    if closed(e) && matches!(e.roundness, crate::setting::Setting::Object) {
+        b.note("curve_approximated", &e.id)?;
     }
     if e.kind == "freedraw" {
         b.note("freehand_approximated", &e.id)?;

@@ -17,9 +17,8 @@ pub enum Form {
 /// Recognizes the top-level discriminator, independent of field order and filename.
 pub fn sniff(bytes: &[u8]) -> Option<Form> {
     let bytes = json::clean(bytes);
-    if bytes.len() > Limits::default().max_file_bytes {
-        return None;
-    }
+    // Recognition is bounded even when called before admission on an oversized input.
+    let bytes = bytes.get(..bytes.len().min(64 << 20)).unwrap_or(bytes);
     let mut form = None;
     // A recognized discriminator owns a damaged tail too; inspect supplies its refusal.
     let _ = json::object(bytes, |key, range| {
@@ -30,7 +29,7 @@ pub fn sniff(bytes: &[u8]) -> Option<Form> {
                 form = match kind.as_str() {
                     "excalidraw" => Some(Form::Scene),
                     "excalidraw/clipboard" => Some(Form::Clipboard),
-                    _ => None,
+                    _ => form,
                 };
             }
         }
@@ -41,11 +40,14 @@ pub fn sniff(bytes: &[u8]) -> Option<Form> {
 
 /// Validates bounded syntax and the supported envelope without constructing a drawing.
 pub fn inspect(bytes: &[u8], limits: &Limits) -> Result<Form, ImportError> {
+    inspect_counted(bytes, limits, &mut ReadWork::default())
+}
+fn inspect_counted(bytes: &[u8], limits: &Limits, work: &mut ReadWork) -> Result<Form, ImportError> {
     if bytes.len() > limits.max_file_bytes.min(64 << 20) {
         return Err(ImportError::new(ErrorKind::TooLarge, "scenejson_too_large", "the scene exceeds the input byte limit"));
     }
     let bytes = json::clean(bytes);
-    json::preflight(bytes, limits)?;
+    json::preflight(bytes, limits, work)?;
     let mut seen = std::collections::BTreeSet::new();
     let mut version = None;
     let mut elements = false;
@@ -102,12 +104,16 @@ pub fn read(bytes: &[u8], limits: &Limits) -> Result<Read, ImportError> {
 }
 
 pub fn read_counted(bytes: &[u8], limits: &Limits, work: &mut ReadWork) -> Result<Read, ImportError> {
-    let form = inspect(bytes, limits)?;
-    let mut budget = work::Budget::new(limits, form);
+    *work = ReadWork::default();
+    let mut budget = work::Budget::new(limits, Form::Scene);
     let count = u64::try_from(bytes.len()).map_err(|_| ImportError::limit())?;
     budget.report.work.bytes = count;
     let outcome = (|| {
+        if bytes.len() > limits.max_file_bytes.min(64 << 20) {
+            return Err(ImportError::new(ErrorKind::TooLarge, "scenejson_too_large", "the scene exceeds the input byte limit"));
+        }
         budget.charge(count.checked_mul(8).ok_or_else(ImportError::limit)?, count.checked_mul(3).ok_or_else(ImportError::limit)?)?;
+        budget.report.form = inspect_counted(bytes, limits, &mut budget.report.work)?;
         let scene = scene::decode(json::clean(bytes), &mut budget)?;
         let media = model::images::decode_referenced(json::clean(bytes), &scene, &mut budget)?;
         model::build(scene, media, &mut budget)

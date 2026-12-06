@@ -24,15 +24,24 @@ impl<'a> Budget<'a> {
         Self { limits, report: Report { form, notes: Default::default(), work: Default::default() }, live: 0 }
     }
     pub fn charge(&mut self, work: u64, bytes: u64) -> Result<(), ImportError> {
-        self.report.work.total = self.report.work.total.checked_add(work).ok_or_else(ImportError::limit)?;
-        if self.report.work.total > self.limits.max_work.min(250_000_000) {
-            return Err(ImportError::limit());
-        }
-        self.live = self.live.checked_add(bytes).ok_or_else(ImportError::limit)?;
-        self.report.work.peak_live_bytes = self.report.work.peak_live_bytes.max(self.live);
-        if self.live > self.limits.max_live_bytes.min(512 << 20) {
-            return Err(ImportError::new(ErrorKind::OutOfMemory, "scenejson_out_of_memory", "the scene exceeds the live memory limit"));
-        }
+        let total = grant(self.report.work.total, work, self.limits.max_work.min(250_000_000)).ok_or_else(ImportError::limit)?;
+        let live = grant(self.live, bytes, self.limits.max_live_bytes.min(512 << 20))
+            .ok_or_else(|| ImportError::new(ErrorKind::OutOfMemory, "scenejson_out_of_memory", "the scene exceeds the live memory limit"))?;
+        self.report.work.total = total;
+        self.live = live;
+        self.report.work.peak_live_bytes = self.report.work.peak_live_bytes.max(live);
+        Ok(())
+    }
+    pub fn lookup(&mut self, key_bytes: usize, entries: usize) -> Result<(), ImportError> {
+        let levels = u64::from(usize::BITS - entries.leading_zeros());
+        let comparisons = u64::try_from(key_bytes)
+            .map_err(|_| ImportError::limit())?
+            .checked_mul(levels)
+            .and_then(|n| n.checked_mul(4))
+            .ok_or_else(ImportError::limit)?;
+        self.charge(comparisons.checked_add(1).ok_or_else(ImportError::limit)?, 0)?;
+        self.report.work.lookups = self.report.work.lookups.checked_add(1).ok_or_else(ImportError::limit)?;
+        self.report.work.comparisons = self.report.work.comparisons.checked_add(comparisons).ok_or_else(ImportError::limit)?;
         Ok(())
     }
     pub fn model(&mut self, bytes: u64) -> Result<(), ImportError> {
@@ -58,4 +67,41 @@ impl<'a> Budget<'a> {
         }
         Ok(())
     }
+}
+
+/// Reserve a conservative comparison budget for the reader's bounded index passes.
+/// Includes integer-key maps, source ID byte comparisons and group/reference indexes.
+pub(crate) fn indexes(scene: &crate::scene::Scene, b: &mut Budget<'_>) -> Result<(), ImportError> {
+    let mut items = 0u64;
+    let mut bytes = 0u64;
+    for e in &scene.elements {
+        items = items.checked_add(1).ok_or_else(ImportError::limit)?;
+        bytes = bytes.checked_add(u64::try_from(e.id.len()).map_err(|_| ImportError::limit())? + 8).ok_or_else(ImportError::limit)?;
+        for id in e
+            .groups
+            .iter()
+            .map(String::as_str)
+            .chain(e.frame.as_deref())
+            .chain(e.file.as_deref())
+            .chain(e.container.as_deref())
+            .chain(e.start_binding.iter().map(|v| v.target.as_str()))
+            .chain(e.end_binding.iter().map(|v| v.target.as_str()))
+            .chain(e.bound.iter().flatten().map(|v| v.id.as_str()))
+        {
+            items = items.checked_add(1).ok_or_else(ImportError::limit)?;
+            bytes = bytes.checked_add(u64::try_from(id.len()).map_err(|_| ImportError::limit())? + 8).ok_or_else(ImportError::limit)?;
+        }
+    }
+    let levels = u64::from(64 - items.max(1).leading_zeros());
+    let lookups = items.checked_mul(32).ok_or_else(ImportError::limit)?;
+    let comparisons = bytes.checked_mul(levels).and_then(|n| n.checked_mul(32)).ok_or_else(ImportError::limit)?;
+    b.charge(lookups.checked_add(comparisons).ok_or_else(ImportError::limit)?, 0)?;
+    b.report.work.lookups = b.report.work.lookups.checked_add(lookups).ok_or_else(ImportError::limit)?;
+    b.report.work.comparisons = b.report.work.comparisons.checked_add(comparisons).ok_or_else(ImportError::limit)?;
+    Ok(())
+}
+
+/// Checked admission shared by work and live-memory grants.
+pub(crate) fn grant(used: u64, amount: u64, limit: u64) -> Option<u64> {
+    used.checked_add(amount).filter(|sum| *sum <= limit)
 }

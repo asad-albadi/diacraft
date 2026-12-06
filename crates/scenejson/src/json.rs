@@ -68,7 +68,7 @@ fn value_end(bytes: &[u8], start: usize) -> Result<usize, ImportError> {
     }
 }
 
-pub(crate) fn preflight(bytes: &[u8], limits: &Limits) -> Result<(), ImportError> {
+pub(crate) fn preflight(bytes: &[u8], limits: &Limits, work: &mut crate::ReadWork) -> Result<(), ImportError> {
     if bytes.len() > limits.max_file_bytes.min(64 << 20) {
         return Err(ImportError::new(ErrorKind::TooLarge, "scenejson_too_large", "the scene exceeds the input byte limit"));
     }
@@ -81,6 +81,7 @@ pub(crate) fn preflight(bytes: &[u8], limits: &Limits) -> Result<(), ImportError
             continue;
         }
         tokens = tokens.checked_add(1).ok_or_else(ImportError::limit)?;
+        work.tokens = tokens.min(limits.max_tokens.min(4_000_000));
         if tokens > limits.max_tokens.min(4_000_000) {
             return Err(ImportError::limit());
         }
@@ -138,7 +139,7 @@ pub(crate) fn object(bytes: &[u8], mut visit: impl FnMut(&str, Range<usize>) -> 
         let raw_key = bytes.get(p..end).ok_or_else(ImportError::malformed)?;
         // A hostile unknown key need never be decoded or retained.
         let key: Option<String> =
-            if raw_key.len() <= 1024 { Some(serde_json::from_slice(raw_key).map_err(|_| ImportError::malformed())?) } else { None };
+            if raw_key.len() <= 1538 { Some(serde_json::from_slice(raw_key).map_err(|_| ImportError::malformed())?) } else { None };
         p = end;
         whitespace(bytes, &mut p);
         if bytes.get(p) != Some(&b':') {
@@ -182,4 +183,68 @@ pub(crate) fn array(bytes: &[u8], mut visit: impl FnMut(&[u8]) -> Result<(), Imp
             _ => return Err(ImportError::malformed()),
         }
     }
+}
+
+/// Count decoded UTF-8 bytes before serde allocates an escaped string.
+pub(crate) fn capped_string(raw: &[u8], cap: usize) -> Result<(), ImportError> {
+    if raw.first() != Some(&b'"') {
+        return Ok(());
+    }
+    let mut at = 1usize;
+    let mut count = 0usize;
+    fn hex(raw: &[u8], at: usize) -> Result<u16, ImportError> {
+        let mut n = 0u16;
+        for c in raw.get(at..at.checked_add(4).ok_or_else(ImportError::limit)?).ok_or_else(ImportError::malformed)? {
+            let v = match c {
+                b'0'..=b'9' => c - b'0',
+                b'a'..=b'f' => c - b'a' + 10,
+                b'A'..=b'F' => c - b'A' + 10,
+                _ => return Err(ImportError::malformed()),
+            };
+            n = n * 16 + u16::from(v);
+        }
+        Ok(n)
+    }
+    while let Some(c) = raw.get(at) {
+        at += 1;
+        if *c == b'"' {
+            return Ok(());
+        }
+        let amount = if *c == b'\\' {
+            let escape = *raw.get(at).ok_or_else(ImportError::malformed)?;
+            at += 1;
+            if escape == b'u' {
+                let n = hex(raw, at)?;
+                at += 4;
+                if (0xd800..=0xdbff).contains(&n) {
+                    if raw.get(at..at + 2) != Some(b"\\u") {
+                        return Err(ImportError::malformed());
+                    }
+                    let low = hex(raw, at + 2)?;
+                    if !(0xdc00..=0xdfff).contains(&low) {
+                        return Err(ImportError::malformed());
+                    }
+                    at += 6;
+                    4
+                } else if (0xdc00..=0xdfff).contains(&n) {
+                    return Err(ImportError::malformed());
+                } else if n <= 0x7f {
+                    1
+                } else if n <= 0x7ff {
+                    2
+                } else {
+                    3
+                }
+            } else {
+                1
+            }
+        } else {
+            1
+        };
+        count = count.checked_add(amount).ok_or_else(ImportError::limit)?;
+        if count > cap {
+            return Err(ImportError::limit());
+        }
+    }
+    Err(ImportError::malformed())
 }

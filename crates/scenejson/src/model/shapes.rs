@@ -34,10 +34,12 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, budget: &mut Bu
     sheet.push_section(Arc::new(section));
     if super::frames::is_frame(&e.kind) {
         budget.model(8192 + u64::try_from(e.name.as_deref().unwrap_or("Frame").len()).map_err(|_| ImportError::limit())?.saturating_mul(8))?;
-        shape.text = Some(Arc::new(Text {
-            parts: vec![TextPart::Chars(Arc::from(super::text::sanitize(e.name.as_deref().unwrap_or("Frame"))))],
-            ..Default::default()
-        }));
+        let original = e.name.as_deref().unwrap_or("Frame");
+        let clean = super::text::sanitize(original);
+        if clean != original {
+            budget.note("text_sanitized", &e.id)?;
+        }
+        shape.text = Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(clean))], ..Default::default() }));
     } else if !matches!(e.kind.as_str(), "rectangle" | "ellipse" | "diamond" | "text" | "freedraw" | "line" | "image") {
         budget.note("element_approximated", &e.kind)?;
         let source = e.text.as_deref().or(e.original_text.as_deref()).unwrap_or("");

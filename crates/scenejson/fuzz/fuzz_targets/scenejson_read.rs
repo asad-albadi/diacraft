@@ -1,0 +1,4 @@
+//! Arbitrary JSON and mutations of an original valid scene.
+#![no_main]
+use libfuzzer_sys::fuzz_target;
+fuzz_target!(|data:&[u8]|diacraft_scenejson_fuzz::exercise_read(data));

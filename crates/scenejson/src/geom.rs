@@ -57,7 +57,7 @@ impl PageTransform {
         Ok(Self { bounds, width, height })
     }
     pub fn map(&self, p: Point) -> Result<Point, ImportError> {
-        let q = Point { x: (p.x - self.bounds.min.x + 24.0) / 96.0, y: (self.bounds.max.y - p.y + 24.0) / 96.0 };
+        let q = Point { x: page_axis(p.x - self.bounds.min.x), y: page_axis(self.bounds.max.y - p.y) };
         if !q.x.is_finite() || !q.y.is_finite() {
             return Err(bad_number());
         }
@@ -76,4 +76,9 @@ pub(crate) fn source_point(e: &Element, p: [f64; 2]) -> Point {
     let dx = x - cx;
     let dy = y - cy;
     Point { x: e.x + cx + dx * c - dy * s, y: e.y + cy + dx * s + dy * c }
+}
+
+/// Chosen source-unit mapping; one finite displacement, with the fixed margin.
+pub(crate) fn page_axis(delta: f64) -> f64 {
+    (delta + 24.) / 96.
 }

@@ -18,3 +18,12 @@ mod images;
 mod image_memory;
 
 mod frames;
+
+mod compatibility;
+mod hostile;
+mod properties;
+mod work;
+
+mod fuzz;
+
+mod memory;

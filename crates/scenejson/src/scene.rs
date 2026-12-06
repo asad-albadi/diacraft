@@ -114,12 +114,18 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
     let mut elements = Vec::new();
     let mut ids = BTreeSet::new();
     let mut background = Setting::Missing;
+    let mut seen_background = false;
     json::object(bytes, |key, range| {
         if key == "appState" {
             let raw = bytes.get(range.clone()).ok_or_else(ImportError::malformed)?;
             if raw != b"null" {
                 json::object(raw, |key, span| {
                     if key == "viewBackgroundColor" {
+                        if seen_background {
+                            return Err(ImportError::malformed());
+                        }
+                        seen_background = true;
+                        json::capped_string(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, 256)?;
                         if span.len() > 1538 {
                             return Err(ImportError::limit());
                         }
@@ -139,6 +145,16 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
             }
             budget.charge(u64::try_from(raw.len()).map_err(|_| ImportError::limit())?, 1536)?;
             json::object(raw, |key, span| {
+                let string_cap = match key {
+                    "id" | "containerId" | "frameId" | "fileId" => Some(budget.limits.max_id_bytes.min(256)),
+                    "text" | "originalText" | "link" | "name" => Some(budget.limits.max_label_bytes.min(1 << 20)),
+                    "type" | "strokeColor" | "backgroundColor" | "strokeStyle" | "fillStyle" | "textAlign" | "verticalAlign" | "fontFamily"
+                    | "strokeWidth" | "opacity" | "roughness" | "fontSize" | "lineHeight" | "startArrowhead" | "endArrowhead" => Some(256),
+                    _ => None,
+                };
+                if let Some(cap) = string_cap {
+                    json::capped_string(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, cap)?;
+                }
                 if key == "boundElements" {
                     let v = raw.get(span.clone()).ok_or_else(ImportError::malformed)?;
                     if v != b"null" {
@@ -149,6 +165,15 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                                 return Err(ImportError::limit());
                             }
                             budget.charge(1, 1024)?;
+                            json::object(item, |key, span| {
+                                if matches!(key, "id" | "type") {
+                                    json::capped_string(
+                                        item.get(span).ok_or_else(ImportError::malformed)?,
+                                        if key == "id" { budget.limits.max_id_bytes.min(256) } else { 256 },
+                                    )?;
+                                }
+                                Ok(())
+                            })?;
                             if item.len() > 4096 {
                                 return Err(ImportError::limit());
                             }
@@ -196,9 +221,13 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                     let binding = raw.get(span.clone()).ok_or_else(ImportError::malformed)?;
                     if binding != b"null" {
                         json::object(binding, |field, value| {
-                            if matches!(field, "elementId" | "mode")
-                                && value.len() > budget.limits.max_id_bytes.min(256).saturating_mul(6).saturating_add(2)
-                            {
+                            if matches!(field, "elementId" | "mode") {
+                                json::capped_string(
+                                    binding.get(value.clone()).ok_or_else(ImportError::malformed)?,
+                                    if field == "elementId" { budget.limits.max_id_bytes.min(256) } else { 256 },
+                                )?;
+                            }
+                            if field == "elementId" && value.len() > budget.limits.max_id_bytes.min(256).saturating_mul(6).saturating_add(2) {
                                 return Err(ImportError::limit());
                             }
                             Ok(())
@@ -214,6 +243,7 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                         {
                             return Err(ImportError::limit());
                         }
+                        json::capped_string(id, budget.limits.max_id_bytes.min(256))?;
                         budget.charge(u64::try_from(id.len()).map_err(|_| ImportError::limit())?, 512)
                     })?;
                 }
