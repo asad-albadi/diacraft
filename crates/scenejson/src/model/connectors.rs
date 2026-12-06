@@ -15,9 +15,10 @@ pub(super) fn is_linear(e: &Element) -> bool {
 pub(super) fn build(e: &Element, id: u32, place: &PageTransform, b: &mut Budget<'_>) -> Result<Shape, ImportError> {
     b.model(8192)?;
     let mut points = Vec::new();
+    b.charge(1, u64::try_from(e.points.len().max(2)).map_err(|_| ImportError::limit())?.checked_mul(32).ok_or_else(ImportError::limit)?)?;
     points.try_reserve(e.points.len().max(2)).map_err(|_| memory())?;
     for p in &e.points {
-        b.charge(1, 32)?;
+        b.charge(1, 0)?;
         points.push(place.map(source_point(e, *p))?);
     }
     let begin = points.first().copied().ok_or_else(ImportError::malformed)?;
@@ -238,4 +239,26 @@ pub(super) fn attach(scene: &Scene, shapes: &mut [Shape], b: &mut Budget<'_>) ->
 }
 fn number(sheet: &Sheet, name: &str) -> Result<f64, ImportError> {
     sheet.cells.get(name).and_then(|c| c.value.as_ref()).and_then(|v| v.number()).ok_or_else(ImportError::malformed)
+}
+
+#[cfg(test)]
+mod allocation_tests {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+    use super::*;
+    #[test]
+    fn point_capacity_is_admitted_before_processing_any_point() {
+        for count in [1usize, 1000] {
+            let e: Element = serde_json::from_value(
+                serde_json::json!({"id":"line","type":"line","x":0,"y":0,"width":96,"height":96,"points":vec![[0.,0.];count]}),
+            )
+            .unwrap();
+            let limits = crate::Limits { max_live_bytes: 8192 + (count.max(2) * 32) as u64 - 1, ..Default::default() };
+            let mut b = Budget::new(&limits, crate::Form::Scene);
+            let bounds = crate::geom::Bounds { min: Point { x: 0., y: 0. }, max: Point { x: 96., y: 96. } };
+            let place = PageTransform::for_bounds(bounds, &limits).unwrap();
+            let error = build(&e, 1, &place, &mut b).unwrap_err();
+            assert!(error.words.contains("memory"), "{error}");
+            assert_eq!(b.report.work.total, 1, "no point walk before capacity admission");
+        }
+    }
 }
