@@ -32,7 +32,7 @@ fn constrained_child_refuses_before_large_pixel_allocation() {
     let result = std::process::Command::new("sh")
         .args([
             "-c",
-            "ulimit -v 300000; exec \"$1\" --exact memory::constrained_child_refuses_before_large_pixel_allocation --nocapture",
+            "ulimit -v 300000 && exec \"$1\" --exact memory::constrained_child_refuses_before_large_pixel_allocation --nocapture",
             "scene-memory",
         ])
         .arg(executable)
