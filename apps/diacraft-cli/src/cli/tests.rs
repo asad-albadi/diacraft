@@ -261,3 +261,10 @@ fn the_apps_file_is_one_and_every_file_takes_a_drawing() {
     let file = app.get_arguments().find(|arg| arg.get_id() == "file").expect("the app takes a file");
     assert_eq!(file.get_value_hint(), ValueHint::FilePath);
 }
+
+#[test]
+fn roundtrip_does_not_complete_import_only_scene_types() {
+    let (_, _, extensions) = FILE_TYPES.iter().find(|(command, arg, _)| *command == "roundtrip" && *arg == "file").unwrap();
+    assert!(!extensions.contains(&"excalidraw") && !extensions.contains(&"json"));
+    assert!(extensions.contains(&"diacraft") && extensions.contains(&"drawio"));
+}

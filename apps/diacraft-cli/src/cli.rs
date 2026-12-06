@@ -52,6 +52,10 @@ pub const DRAWINGS: [&str; 16] = [
     "json",
 ];
 
+/// Input formats supported by the round-trip reader (scene import is not part of that command).
+pub const ROUNDTRIP_DRAWINGS: [&str; 14] =
+    ["diacraft", "diacraft-stencil", "diacraft-template", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "fodg", "drawio", "dio"];
+
 /// The types of picture `export` writes.
 pub const PICTURES: [&str; 3] = ["png", "svg", "pdf"];
 
@@ -66,7 +70,7 @@ pub const FILE_TYPES: &[(&str, &str, &[&str])] = &[
         "out",
         &["diacraft", "diacraft-stencil", "diacraft-template", "vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "png", "svg", "pdf"],
     ),
-    ("roundtrip", "file", &DRAWINGS),
+    ("roundtrip", "file", &ROUNDTRIP_DRAWINGS),
     ("roundtrip", "out", &["vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "fodg"]),
     ("oracle", "file", &["vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "jsonl", "json"]),
     ("compare", "file", &["vsdx", "vsdm", "vssx", "vssm", "vstx", "vstm", "odg", "otg", "fodg"]),
