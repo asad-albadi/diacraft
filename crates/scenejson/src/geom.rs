@@ -20,13 +20,16 @@ pub(crate) struct PageTransform {
     height: f64,
 }
 impl Bounds {
-    pub fn of(e: &Element) -> Self {
+    pub fn of(e: &Element, budget: &mut crate::work::Budget<'_>) -> Result<Self, ImportError> {
         if matches!(e.kind.as_str(), "line" | "arrow" | "freedraw")
             && let Some(first) = e.points.first()
         {
+            let count = u64::try_from(e.points.len()).map_err(|_| ImportError::limit())?;
+            budget.charge(count, 0)?;
+            budget.report.work.bounds_points = budget.report.work.bounds_points.checked_add(count).ok_or_else(ImportError::limit)?;
             let p = source_point(e, *first);
             let mut bounds = Self { min: p, max: p };
-            for point in &e.points {
+            for point in e.points.iter().skip(1) {
                 let p = source_point(e, *point);
                 bounds.include(Self { min: p, max: p });
             }
@@ -41,14 +44,14 @@ impl Bounds {
                 bounds.max.x += radius;
                 bounds.max.y += radius;
             }
-            return bounds;
+            return Ok(bounds);
         }
         let (s, c) = e.angle.sin_cos();
         let w = c.abs() * e.width + s.abs() * e.height;
         let h = s.abs() * e.width + c.abs() * e.height;
         let x = e.x + e.width * 0.5;
         let y = e.y + e.height * 0.5;
-        Self { min: Point { x: x - w * 0.5, y: y - h * 0.5 }, max: Point { x: x + w * 0.5, y: y + h * 0.5 } }
+        Ok(Self { min: Point { x: x - w * 0.5, y: y - h * 0.5 }, max: Point { x: x + w * 0.5, y: y + h * 0.5 } })
     }
     pub fn include(&mut self, other: Self) {
         self.min.x = self.min.x.min(other.min.x);

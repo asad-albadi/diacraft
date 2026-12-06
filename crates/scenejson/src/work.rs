@@ -8,6 +8,7 @@ pub struct ReadWork {
     pub tokens: u64,
     pub elements: u64,
     pub points: u64,
+    pub bounds_points: u64,
     pub lookups: u64,
     pub comparisons: u64,
     pub model_bytes: u64,

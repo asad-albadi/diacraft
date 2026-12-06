@@ -70,3 +70,16 @@ fn image_reference_indexes_are_reserved_before_media_validation() {
     assert!(e.words.contains("damaged") || e.class == "scenejson_malformed", "{e}");
     assert!(w.lookups > 1 && w.comparisons >= 200);
 }
+#[test]
+fn long_path_bounds_are_walked_once_regardless_of_group_depth() {
+    let n = 1000;
+    for depth in [0, 1, 8, 32] {
+        let mut e = rect("path", 0., 0., 96., 96.);
+        e["type"] = serde_json::json!("freedraw");
+        e["points"] = serde_json::json!((0..n).map(|i| [i % 96, i % 48]).collect::<Vec<_>>());
+        e["groupIds"] = serde_json::json!((0..depth).map(|i| format!("g{i}")).collect::<Vec<_>>());
+        let mut w = ReadWork::default();
+        read_counted(&encoded(&[e]), &Limits::default(), &mut w).unwrap();
+        assert_eq!(w.bounds_points, n, "depth {depth}");
+    }
+}

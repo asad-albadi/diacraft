@@ -28,13 +28,14 @@ pub(super) struct GroupPlan {
     members: Vec<Vec<usize>>,
     first_id: u32,
 }
-pub(super) fn plan(scene: &Scene, b: &mut Budget<'_>) -> Result<GroupPlan, ImportError> {
+pub(super) fn plan(scene: &Scene, world_bounds: &[Option<Bounds>], b: &mut Budget<'_>) -> Result<GroupPlan, ImportError> {
     let mut ids = BTreeMap::<String, usize>::new();
     let mut groups = Vec::<Group>::new();
     let mut members = Vec::new();
     let mut edges = BTreeSet::new();
     let mut order = 0usize;
-    for e in &scene.elements {
+    for (element, e) in scene.elements.iter().enumerate() {
+        let bounds = world_bounds.get(element).copied().ok_or_else(ImportError::malformed)?;
         b.charge(1, 512)?;
         let mut chain = Vec::new();
         chain.try_reserve(e.groups.len()).map_err(|_| memory())?;
@@ -84,7 +85,7 @@ pub(super) fn plan(scene: &Scene, b: &mut Budget<'_>) -> Result<GroupPlan, Impor
                 group.first = group.first.min(order);
                 group.last = order;
                 group.count = group.count.checked_add(1).ok_or_else(ImportError::limit)?;
-                let bounds = Bounds::of(e);
+                let bounds = bounds.ok_or_else(ImportError::malformed)?;
                 if let Some(current) = &mut group.bounds { current.include(bounds) } else { group.bounds = Some(bounds) }
             }
         }

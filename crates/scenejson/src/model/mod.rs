@@ -23,9 +23,17 @@ pub(crate) fn build(mut scene: Scene, media: images::MediaTable, budget: &mut Bu
     budget.model(65536)?;
     let mut doc = Document::new_blank();
     let mut bounds = None;
-    for e in scene.elements.iter().filter(|e| !e.deleted) {
+    budget.charge(1, u64::try_from(scene.elements.len()).map_err(|_| ImportError::limit())?.checked_mul(64).ok_or_else(ImportError::limit)?)?;
+    let mut world_bounds = Vec::new();
+    world_bounds.try_reserve_exact(scene.elements.len()).map_err(|_| crate::scene::memory())?;
+    for e in &scene.elements {
+        if e.deleted {
+            world_bounds.push(None);
+            continue;
+        }
         budget.charge(1, 0)?;
-        let b = Bounds::of(e);
+        let b = Bounds::of(e, budget)?;
+        world_bounds.push(Some(b));
         match &mut bounds {
             Some(current) => Bounds::include(current, b),
             None => bounds = Some(b),
@@ -33,7 +41,7 @@ pub(crate) fn build(mut scene: Scene, media: images::MediaTable, budget: &mut Bu
     }
     let frame_plan = frames::plan(&scene, budget)?;
     frames::apply(&mut scene, frame_plan, budget)?;
-    let group_plan = groups::plan(&scene, budget)?;
+    let group_plan = groups::plan(&scene, &world_bounds, budget)?;
     let label_plan = labels::resolve(&scene, budget)?;
     let Some(bounds) = bounds else {
         background::apply(&mut doc, &scene.background, budget)?;
