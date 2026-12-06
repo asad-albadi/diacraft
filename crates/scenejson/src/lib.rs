@@ -4,6 +4,7 @@
 mod error;
 mod json;
 mod limits;
+mod setting;
 pub use error::{ErrorKind, ImportError};
 pub use limits::Limits;
 

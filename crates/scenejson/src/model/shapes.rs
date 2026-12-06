@@ -32,11 +32,13 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, budget: &mut Bu
         _ => polygon(&mut section, &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)], w, h, budget)?,
     }
     sheet.push_section(Arc::new(section));
-    if !matches!(e.kind.as_str(), "rectangle" | "ellipse" | "diamond") {
+    if !matches!(e.kind.as_str(), "rectangle" | "ellipse" | "diamond" | "text") {
         budget.note("element_approximated", &e.kind)?;
-        shape.text = Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(e.kind.as_str()))], ..Default::default() }));
+        shape.text = Some(Arc::new(Text { parts: vec![TextPart::Chars(Arc::from(super::text::sanitize(&e.kind)))], ..Default::default() }));
     }
+    super::styles::apply(&mut sheet, e, budget)?;
     shape.sheet = Arc::new(sheet);
+    super::text::apply(&mut shape, e, budget)?;
     Ok(shape)
 }
 fn polygon(section: &mut Section, points: &[(f64, f64)], w: f64, h: f64, budget: &mut Budget<'_>) -> Result<(), ImportError> {

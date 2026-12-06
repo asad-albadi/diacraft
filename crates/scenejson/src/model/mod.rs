@@ -1,6 +1,8 @@
 //! Native model assembly after identities and world bounds have been checked.
 mod cells;
 mod shapes;
+mod styles;
+mod text;
 use crate::{
     ImportError,
     geom::{Bounds, PageTransform},
@@ -35,6 +37,14 @@ pub(crate) fn build(scene: Scene, budget: &mut Budget<'_>) -> Result<Document, I
         }
         let id = u32::try_from(at).map_err(|_| ImportError::limit())?.checked_add(1).ok_or_else(ImportError::limit)?;
         page.shapes.push(Arc::new(shapes::build(e, id, &place, budget)?));
+    }
+    for e in scene.elements.iter().filter(|e| !e.deleted && e.kind == "text") {
+        if let Some(name) = text::font(e)
+            && !doc.fonts.iter().any(|f| f.name_u.as_ref() == name)
+        {
+            budget.model(2048)?;
+            Arc::make_mut(&mut doc.fonts).push(diacraft_doc::FaceName { name_u: Arc::from(name), raw: Default::default(), ext: Default::default() });
+        }
     }
     doc.check_limits().map_err(|_| ImportError::limit())?;
     Ok(doc)

@@ -16,3 +16,9 @@ pub(crate) fn formula(cells: &mut Cells, name: &str, source: &str, n: f64, budge
     cells.insert(CellName::new(name), Cell::with_formula(source, Some(Value::from_text(&format!("{:.9}", n)))));
     Ok(())
 }
+
+pub(crate) fn text(cells: &mut Cells, name: &str, value: &str, budget: &mut Budget<'_>) -> Result<(), ImportError> {
+    budget.model(768 + u64::try_from(value.len()).map_err(|_| ImportError::limit())? * 4)?;
+    cells.insert(CellName::new(name), Cell::constant(Value::from_text(value)));
+    Ok(())
+}

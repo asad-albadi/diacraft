@@ -1,4 +1,5 @@
 //! Temporary typed source records; retained only while constructing cells.
+use crate::setting::Setting;
 use crate::{ErrorKind, ImportError, json, work::Budget};
 use serde::Deserialize;
 use std::collections::BTreeSet;
@@ -16,6 +17,38 @@ pub(crate) struct Element {
     pub angle: f64,
     #[serde(default, rename = "isDeleted")]
     pub deleted: bool,
+    #[serde(default, rename = "strokeColor")]
+    pub stroke: Setting,
+    #[serde(default, rename = "backgroundColor")]
+    pub background: Setting,
+    #[serde(default, rename = "strokeWidth")]
+    pub stroke_width: Setting,
+    #[serde(default, rename = "strokeStyle")]
+    pub stroke_style: Setting,
+    #[serde(default, rename = "fillStyle")]
+    pub fill_style: Setting,
+    #[serde(default, rename = "opacity")]
+    pub opacity: Setting,
+    #[serde(default, rename = "roughness")]
+    pub roughness: Setting,
+    #[serde(default, rename = "fontSize")]
+    pub font_size: Setting,
+    #[serde(default, rename = "fontFamily")]
+    pub font_family: Setting,
+    #[serde(default, rename = "textAlign")]
+    pub text_align: Setting,
+    #[serde(default, rename = "verticalAlign")]
+    pub vertical_align: Setting,
+    #[serde(default, rename = "lineHeight")]
+    pub line_height: Setting,
+    #[serde(default)]
+    pub locked: bool,
+    #[serde(default, rename = "text")]
+    pub text: Option<String>,
+    #[serde(default, rename = "originalText")]
+    pub original_text: Option<String>,
+    #[serde(default, rename = "link")]
+    pub link: Option<String>,
 }
 pub(crate) struct Scene {
     pub elements: Vec<Element>,
@@ -36,6 +69,30 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
             json::object(raw, |key, span| {
                 let max = if key == "id" { budget.limits.max_id_bytes.min(256) } else { 256 };
                 if matches!(key, "id" | "type") && span.len() > max.saturating_mul(6).saturating_add(2) {
+                    return Err(ImportError::limit());
+                }
+                let cap = if matches!(key, "text" | "originalText" | "link") {
+                    budget.limits.max_label_bytes.min(1 << 20)
+                } else if matches!(
+                    key,
+                    "strokeColor"
+                        | "backgroundColor"
+                        | "strokeWidth"
+                        | "strokeStyle"
+                        | "fillStyle"
+                        | "opacity"
+                        | "roughness"
+                        | "fontSize"
+                        | "fontFamily"
+                        | "textAlign"
+                        | "verticalAlign"
+                        | "lineHeight"
+                ) {
+                    256
+                } else {
+                    return Ok(());
+                };
+                if span.len() > cap.saturating_mul(6).saturating_add(2) {
                     return Err(ImportError::limit());
                 }
                 Ok(())
