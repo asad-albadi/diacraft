@@ -101,13 +101,45 @@ pub(super) fn plan(scene: &Scene, world_bounds: &[Option<Bounds>], b: &mut Budge
         if group.count > 0 && group.last.checked_sub(group.first).and_then(|n| n.checked_add(1)) != Some(group.count) {
             group.broken = true;
         }
+    }
+    // Removing a conflicting ancestor can expose conflicting parents below it.
+    // Each changing pass removes a level; the source depth bounds the number of passes.
+    b.charge(1, u64::try_from(groups.len()).map_err(|_| ImportError::limit())?.checked_mul(32).ok_or_else(ImportError::limit)?)?;
+    let mut parents = vec![None; groups.len()];
+    let mut stable = false;
+    for _ in 0..=b.limits.max_group_depth.min(64) {
+        b.charge(u64::try_from(groups.len()).map_err(|_| ImportError::limit())?, 0)?;
+        parents.fill(None);
+        let mut changed = false;
+        for chain in &mut members {
+            b.charge(u64::try_from(chain.len()).map_err(|_| ImportError::limit())?, 0)?;
+            chain.retain(|i| groups.get(*i).is_some_and(|g| !g.broken));
+            for (at, &index) in chain.iter().enumerate() {
+                b.charge(1, 0)?;
+                let parent = chain.get(at + 1).copied();
+                let seen = parents.get_mut(index).ok_or_else(ImportError::malformed)?;
+                if let Some(previous) = seen {
+                    if *previous != parent {
+                        groups.get_mut(index).ok_or_else(ImportError::malformed)?.broken = true;
+                        changed = true;
+                    }
+                } else {
+                    *seen = Some(parent);
+                }
+            }
+        }
+        if !changed {
+            stable = true;
+            break;
+        }
+    }
+    if !stable {
+        return Err(ImportError::limit());
+    }
+    for group in &groups {
         if group.broken && group.count > 0 {
             b.note("group_flattened", &group.name)?;
         }
-    }
-    for chain in &mut members {
-        b.charge(u64::try_from(chain.len()).map_err(|_| ImportError::limit())?, 0)?;
-        chain.retain(|i| groups.get(*i).is_some_and(|g| !g.broken));
     }
     let first_id = u32::try_from(scene.elements.len()).map_err(|_| ImportError::limit())?.checked_add(1).ok_or_else(ImportError::limit)?;
     Ok(GroupPlan { groups, members, first_id })
@@ -120,6 +152,7 @@ fn check_cycles(groups: &[Group], b: &mut Budget<'_>) -> Result<(), ImportError>
     let mut colours = Vec::<u8>::new();
     colours.try_reserve_exact(groups.len()).map_err(|_| memory())?;
     colours.resize(groups.len(), 0);
+    let mut depths = vec![1usize; groups.len()];
     let mut stack = Vec::new();
     stack.try_reserve(b.limits.max_group_depth.min(64).saturating_add(1)).map_err(|_| memory())?;
     for start in 0..groups.len() {
@@ -152,13 +185,25 @@ fn check_cycles(groups: &[Group], b: &mut Budget<'_>) -> Result<(), ImportError>
                         }
                         stack.push((parent, 0));
                     }
-                    _ => {}
+                    _ => {
+                        let depth = depths.get(parent).copied().ok_or_else(ImportError::malformed)?.checked_add(1).ok_or_else(ImportError::limit)?;
+                        let own = depths.get_mut(*at).ok_or_else(ImportError::malformed)?;
+                        *own = (*own).max(depth);
+                    }
                 }
             } else {
+                let depth = depths.get(*at).copied().ok_or_else(ImportError::malformed)?;
+                if depth > b.limits.max_group_depth.min(64) {
+                    return Err(ImportError::limit());
+                }
                 if let Some(c) = colours.get_mut(*at) {
                     *c = 2;
                 }
                 stack.pop();
+                if let Some((parent, _)) = stack.last() {
+                    let own = depths.get_mut(*parent).ok_or_else(ImportError::malformed)?;
+                    *own = (*own).max(depth.checked_add(1).ok_or_else(ImportError::limit)?);
+                }
             }
         }
     }

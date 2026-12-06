@@ -83,3 +83,29 @@ fn conflicting_parent_is_flattened_and_deleted_gaps_do_not_break_contiguity() {
     assert_eq!(r.doc.pages.get(0).unwrap().shapes.len(), 1);
     assert!(!r.report.notes.contains_key("scenejson_group_flattened"));
 }
+
+#[test]
+fn flattened_ancestors_cannot_duplicate_retained_groups() {
+    for chains in [[vec!["B", "A", "P"], vec!["B", "A", "Q"]], [vec!["C", "B", "A", "P"], vec!["C", "B", "A", "Q"]]] {
+        let items = [grouped("a", 0., &chains[0]), grouped("b", 192., &chains[1])];
+        let r = read(&encoded(&items), &Limits::default()).unwrap();
+        r.doc.validate().unwrap();
+        let mut ids = std::collections::BTreeSet::new();
+        fn unique(shapes: &diacraft_doc::ShapeList, ids: &mut std::collections::BTreeSet<u32>) {
+            for shape in shapes {
+                assert!(ids.insert(shape.id), "duplicate {}", shape.id);
+                unique(&shape.children, ids);
+            }
+        }
+        unique(&r.doc.pages.get(0).unwrap().shapes, &mut ids);
+        assert_eq!(positions(&r).len(), 2);
+    }
+}
+#[test]
+fn completed_group_parents_still_count_toward_depth() {
+    let limits = Limits { max_group_depth: 2, ..Default::default() };
+    for items in [[grouped("a", 0., &["h", "j"]), grouped("b", 96., &["g", "h"])], [grouped("b", 96., &["g", "h"]), grouped("a", 0., &["h", "j"])]] {
+        let error = read(&encoded(&items), &limits).unwrap_err();
+        assert!(error.words.contains("limit"), "{error}");
+    }
+}
