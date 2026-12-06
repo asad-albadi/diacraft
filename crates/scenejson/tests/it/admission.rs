@@ -69,3 +69,10 @@ fn conflicting_discriminator_is_damaged_not_another_format() {
     let error = diacraft_scenejson::inspect(bytes, &Default::default()).unwrap_err();
     assert!(error.to_string().contains("damaged"), "{error}");
 }
+#[test]
+fn recognized_discriminator_claims_a_damaged_tail() {
+    let bytes = br#"{"type":"excalidraw","version":2,"elements":["#;
+    assert_eq!(diacraft_scenejson::sniff(bytes), Some(diacraft_scenejson::Form::Scene));
+    let e = diacraft_scenejson::inspect(bytes, &Default::default()).unwrap_err();
+    assert!(e.words.contains("damaged"), "{e}");
+}

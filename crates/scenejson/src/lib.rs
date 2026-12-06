@@ -21,7 +21,8 @@ pub fn sniff(bytes: &[u8]) -> Option<Form> {
         return None;
     }
     let mut form = None;
-    let found = json::object(bytes, |key, range| {
+    // A recognized discriminator owns a damaged tail too; inspect supplies its refusal.
+    let _ = json::object(bytes, |key, range| {
         if key == "type" {
             let raw = bytes.get(range).ok_or_else(ImportError::malformed)?;
             if raw.len() <= 128 {
@@ -35,7 +36,7 @@ pub fn sniff(bytes: &[u8]) -> Option<Form> {
         }
         Ok(())
     });
-    if found.is_ok() { form } else { None }
+    form
 }
 
 /// Validates bounded syntax and the supported envelope without constructing a drawing.

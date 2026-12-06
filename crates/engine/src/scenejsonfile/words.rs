@@ -1,0 +1,32 @@
+//! Bounded scene import notes in the shared report and card.
+use crate::import::{CASES_KEPT, Imported, MAX_NOTES, Note};
+use diacraft_scenejson::Report;
+pub(super) fn from_report(name: &str, r: &Report) -> Imported {
+    Imported {
+        name: crate::shown(name, 64),
+        notes: r
+            .notes
+            .iter()
+            .take(MAX_NOTES)
+            .map(|(class, n)| Note { class: class.clone(), count: n.count, cases: n.cases.iter().take(CASES_KEPT).cloned().collect() })
+            .collect(),
+        routed: 0,
+        left_unrouted: 0,
+    }
+}
+pub(crate) fn sentence(n: &Note) -> Option<String> {
+    let what = match n.class.strip_prefix("scenejson_")? {
+        "sketch_approximated" => "sketch appearances drawn with clean geometry",
+        "fill_approximated" => "patterned fills drawn with a solid background colour",
+        "style_defaulted" => "invalid appearance values replaced with defaults",
+        "font_substituted" => "text elements using a fallback font",
+        "text_wrap_approximated" => "text elements keeping the saved line breaks",
+        "text_sanitized" => "text elements with invalid control characters replaced",
+        "lock_approximated" => "locked elements protected from edits while remaining selectable",
+        "link_dropped" => "links with unsupported addresses left out",
+        "degenerate_shape" => "zero-sized closed shapes given a minimum size",
+        "element_approximated" => "unsupported elements shown as labelled rectangles",
+        _ => return None,
+    };
+    Some(format!("{} {what}.", n.count))
+}

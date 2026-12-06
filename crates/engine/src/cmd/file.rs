@@ -1557,6 +1557,12 @@ fn open(s: &mut Session, p: &Value) -> Result<Value> {
             crate::drawiofile::Outcome::NotMine(given_back) => bytes = given_back,
         }
     }
+    if diacraft_scenejson::sniff(&bytes).is_some() {
+        match crate::scenejsonfile::open(s, cmd, path, bytes, &reservation)? {
+            crate::scenejsonfile::Outcome::Done(done) => return open_scene_result(cmd, s, &done),
+            crate::scenejsonfile::Outcome::NotMine(given_back) => bytes = given_back,
+        }
+    }
     // The read holds the memory it may use while it runs, and the session's file makes its own hold: the reservation is kept until it has (`_reading`, dropped when this ends).
     let (doc, report, as_read) = read_package_as_read(s, cmd, &bytes, &reservation)?;
     let size = bytes.len();
@@ -1638,6 +1644,26 @@ fn open_drawio_result(cmd: &str, s: &Session, done: &crate::drawiofile::Done) ->
     let warnings: Vec<String> = sentences.into_iter().take(WARNINGS_SHOWN).collect();
     result["file"] = json!({
         "variant": "drawio",
+        "kind": "drawing",
+        "form": done.form,
+        "new_from_import": true,
+        "bytes": done.bytes,
+        "pages": done.pages,
+        "warnings": warnings,
+        "warning_count": done.imported.warning_count(),
+        "skipped_count": 0,
+        "diacraft": { "state": "absent" },
+    });
+    result["imported"] = done.imported.to_json();
+    Ok(result)
+}
+
+fn open_scene_result(cmd: &str, s: &Session, done: &crate::scenejsonfile::Done) -> Result<Value> {
+    let mut result = describe(cmd, s)?;
+    let sentences = crate::import::what_changed(&done.imported);
+    let warnings: Vec<String> = sentences.into_iter().take(WARNINGS_SHOWN).collect();
+    result["file"] = json!({
+        "variant": "excalidraw",
         "kind": "drawing",
         "form": done.form,
         "new_from_import": true,

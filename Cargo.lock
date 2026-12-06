@@ -1479,6 +1479,7 @@ dependencies = [
  "diacraft-prefs",
  "diacraft-render",
  "diacraft-route",
+ "diacraft-scenejson",
  "diacraft-sheetxml",
  "diacraft-svg",
  "diacraft-testkit",
