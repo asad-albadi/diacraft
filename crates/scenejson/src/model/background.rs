@@ -20,11 +20,17 @@ pub(super) fn apply(doc: &mut Document, colour: &Setting, b: &mut Budget<'_>) ->
     let mut back = Page::new(2, "Scene background");
     back.background = true;
     back.sheet = Arc::clone(&foreground.sheet);
+    let prefix = format!("Pages[{}]!", foreground.name);
+    for (key, value) in [("PageWidth", w), ("PageHeight", h)] {
+        formula(&mut Arc::make_mut(&mut back.sheet).cells, key, &format!("{prefix}{key}"), value, b)?;
+    }
     let mut shape = Shape::new(1);
     shape.kind = ShapeType::Shape;
     let sheet = Arc::make_mut(&mut shape.sheet);
-    for (key, v) in [("Width", w), ("Height", h), ("PinX", w * 0.5), ("PinY", h * 0.5)] {
-        put(&mut sheet.cells, key, v, Some("IN"), b)?;
+    for (key, source, v) in
+        [("Width", "ThePage!PageWidth", w), ("Height", "ThePage!PageHeight", h), ("PinX", "Width*0.5", w * 0.5), ("PinY", "Height*0.5", h * 0.5)]
+    {
+        formula(&mut sheet.cells, key, source, v, b)?;
     }
     for (key, f, v) in [("LocPinX", "Width*0.5", w * 0.5), ("LocPinY", "Height*0.5", h * 0.5)] {
         formula(&mut sheet.cells, key, f, v, b)?;

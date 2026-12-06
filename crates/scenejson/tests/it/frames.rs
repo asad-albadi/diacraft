@@ -87,3 +87,26 @@ fn bitmap_opacity_difference_is_disclosed() {
     let r = read(&super::images::scene(&[e], &super::images::png(), "image/png"), &Limits::default()).unwrap();
     assert_eq!(r.report.notes["scenejson_image_opacity_approximated"].count, 1);
 }
+
+#[test]
+fn background_follows_the_foreground_page_size() {
+    let mut v: Value = serde_json::from_slice(&encoded(&[rect("a", 0., 0., 96., 96.)])).unwrap();
+    v["appState"] = json!({"viewBackgroundColor":"#123456"});
+    let mut r = read(&serde_json::to_vec(&v).unwrap(), &Limits::default()).unwrap();
+    for (name, value) in [("PageWidth", "2.5"), ("PageHeight", "3.5")] {
+        r.doc
+            .write_cell(
+                &diacraft_doc::SheetRef::Page(1),
+                &diacraft_doc::CellAddr::direct(name),
+                diacraft_doc::CellEdit::Value(diacraft_doc::Value::from_text(value)),
+                diacraft_doc::WriteOrigin::Automation,
+            )
+            .unwrap();
+    }
+    diacraft_calc::commit(&mut r.doc, &Default::default(), Default::default());
+    let sheet = &r.doc.background_chain(1)[0].shapes.get(0).unwrap().sheet;
+    assert_eq!(cell(sheet, "Width"), 2.5);
+    assert_eq!(cell(sheet, "Height"), 3.5);
+    assert_eq!(cell(sheet, "PinX"), 1.25);
+    assert_eq!(cell(sheet, "PinY"), 1.75);
+}
