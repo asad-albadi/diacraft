@@ -30,6 +30,17 @@ impl Bounds {
                 let p = source_point(e, *point);
                 bounds.include(Self { min: p, max: p });
             }
+            if e.kind == "freedraw" && bounds.min.x == bounds.max.x && bounds.min.y == bounds.max.y {
+                let diameter = match e.stroke_width {
+                    crate::setting::Setting::Number(n) if n.is_finite() && (0.0..=10000.).contains(&n) => n,
+                    _ => 1.,
+                };
+                let radius = diameter.max(1.) * 0.5;
+                bounds.min.x -= radius;
+                bounds.min.y -= radius;
+                bounds.max.x += radius;
+                bounds.max.y += radius;
+            }
             return bounds;
         }
         let (s, c) = e.angle.sin_cos();

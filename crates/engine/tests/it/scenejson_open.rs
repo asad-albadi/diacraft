@@ -392,3 +392,43 @@ fn mixed_scene_has_one_model_with_expected_notes_and_relationships() {
     assert_eq!(r.document().unwrap().page(1).unwrap().connects.len(), 2);
     assert_eq!(std::fs::read(path).unwrap(), bytes);
 }
+
+fn exported_scene_pixels(elements: &[serde_json::Value]) -> (u32, u32, Vec<u8>) {
+    let dir = Dir::new();
+    let path = dir.write("review.json", &encoded(elements));
+    let mut s = Session::new();
+    run(&mut s, "file.open", json!({"path":path}));
+    let out = dir.path("review.png");
+    run(&mut s, "file.export", json!({"path":out,"page":1}));
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(std::fs::read(out).unwrap())).read_info().unwrap();
+    let mut pixels = vec![0; decoder.output_buffer_size().unwrap()];
+    let info = decoder.next_frame(&mut pixels).unwrap();
+    pixels.truncate(info.buffer_size());
+    let rgb = match info.color_type {
+        png::ColorType::Rgb => pixels,
+        png::ColorType::Rgba => pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| {
+                p[..3].iter().map(|c| ((u32::from(*c) * u32::from(p[3]) + 255 * (255 - u32::from(p[3])) + 127) / 255) as u8).collect::<Vec<_>>()
+            })
+            .collect(),
+        other => panic!("unexpected export colour type {other:?}"),
+    };
+    (info.width, info.height, rgb)
+}
+#[test]
+fn review_pen_taps_have_visible_coloured_ink() {
+    for points in [json!([[0, 0]]), json!([[0, 0], [0, 0]])] {
+        let mut e = rect("tap", 0., 0., 0., 0.);
+        e["type"] = json!("freedraw");
+        e["points"] = points;
+        e["strokeColor"] = json!("#ff0000");
+        e["strokeWidth"] = json!(12);
+        e["opacity"] = json!(50);
+        let (w, h, pixels) = exported_scene_pixels(&[e]);
+        let reds = pixels.as_chunks::<3>().0.iter().filter(|p| p[0] > 240 && p[1] > 80 && p[1] < 200 && p[2] == p[1]).count();
+        assert!(reds > 30, "no translucent red dot in {w}x{h}: {reds}");
+    }
+}

@@ -77,7 +77,7 @@ fn polygon(section: &mut Section, points: &[(f64, f64)], w: f64, h: f64, budget:
     }
     Ok(())
 }
-fn ellipse(section: &mut Section, w: f64, h: f64, budget: &mut Budget<'_>) -> Result<(), ImportError> {
+pub(super) fn ellipse(section: &mut Section, w: f64, h: f64, budget: &mut Budget<'_>) -> Result<(), ImportError> {
     budget.model(2048)?;
     let mut row = Row { ix: Some(0), row_type: Some(Arc::from("Ellipse")), ..Default::default() };
     for (name, source, n) in [

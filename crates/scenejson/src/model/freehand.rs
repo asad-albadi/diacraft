@@ -29,8 +29,10 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, b: &mut Budget<
     }
     let [lx, ly] = min;
     let [hx, hy] = max;
-    let width = (hx - lx).max(1.);
-    let height = (hy - ly).max(1.);
+    let tap = e.kind == "freedraw" && hx == lx && hy == ly;
+    let weight = sheet.cells.get("LineWeight").and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap_or(0.);
+    let width = if tap { (weight * 96.).max(1.) } else { (hx - lx).max(1.) };
+    let height = if tap { width } else { (hy - ly).max(1.) };
     let (sin, cos) = e.angle.sin_cos();
     let [cx, cy] = e.point_centre;
     let (dx, dy) = ((lx + hx) * 0.5 - cx, (ly + hy) * 0.5 - cy);
@@ -41,21 +43,33 @@ pub(super) fn build(e: &Element, id: u32, place: &PageTransform, b: &mut Budget<
     let mut g = Section::new("Geometry", Some(0));
     b.model(2048)?;
     put(&mut g.cells, "NoFill", if closed(e) { 0. } else { 1. }, None, b)?;
-    for (at, &[x, y]) in e.points.iter().enumerate() {
-        b.model(2048)?;
-        let mut row = Row {
-            ix: Some(u32::try_from(at).map_err(|_| ImportError::limit())?),
-            row_type: Some(Arc::from(if at == 0 { "MoveTo" } else { "LineTo" })),
-            ..Default::default()
-        };
-        let u = if hx == lx { 0.5 } else { (x - lx) / width };
-        let v = if hy == ly { 0.5 } else { (hy - y) / height };
-        formula(&mut row.cells, "X", &format!("Width*{u:.17}"), width * u / 96., b)?;
-        formula(&mut row.cells, "Y", &format!("Height*{v:.17}"), height * v / 96., b)?;
-        g.rows.push(Arc::new(row));
+    if tap {
+        // A pen tap is a filled editable dot; an isolated MoveTo or zero-length butt-cap line has no ink.
+        let colour = sheet.cells.get("LineColor").and_then(|c| c.value.as_ref()).map(|v| v.text()).unwrap_or("#000000").to_owned();
+        let trans = sheet.cells.get("LineColorTrans").and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap_or(0.);
+        super::cells::text(&mut sheet.cells, "FillForegnd", &colour, b)?;
+        put(&mut sheet.cells, "FillForegndTrans", trans, None, b)?;
+        put(&mut sheet.cells, "FillPattern", if weight > 0. { 1. } else { 0. }, None, b)?;
+        put(&mut sheet.cells, "LinePattern", 0., None, b)?;
+        put(&mut g.cells, "NoFill", if weight > 0. { 0. } else { 1. }, None, b)?;
+        super::shapes::ellipse(&mut g, width / 96., height / 96., b)?;
+    } else {
+        for (at, &[x, y]) in e.points.iter().enumerate() {
+            b.model(2048)?;
+            let mut row = Row {
+                ix: Some(u32::try_from(at).map_err(|_| ImportError::limit())?),
+                row_type: Some(Arc::from(if at == 0 { "MoveTo" } else { "LineTo" })),
+                ..Default::default()
+            };
+            let u = if hx == lx { 0.5 } else { (x - lx) / width };
+            let v = if hy == ly { 0.5 } else { (hy - y) / height };
+            formula(&mut row.cells, "X", &format!("Width*{u:.17}"), width * u / 96., b)?;
+            formula(&mut row.cells, "Y", &format!("Height*{v:.17}"), height * v / 96., b)?;
+            g.rows.push(Arc::new(row));
+        }
     }
     sheet.push_section(Arc::new(g));
-    if !closed(e) {
+    if !closed(e) && !tap {
         put(&mut sheet.cells, "FillPattern", 0., None, b)?;
     }
     if closed(e) && matches!(e.roundness, crate::setting::Setting::Object) {
