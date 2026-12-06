@@ -269,3 +269,40 @@ fn freehand_native_roundtrip_retains_vector_resizing() {
     assert_eq!(g.rows.last().unwrap().cells.get("X").unwrap().value.as_ref().unwrap().number(), Some(2.));
     assert_eq!(g.rows.get(1).unwrap().cells.get("Y").unwrap().value.as_ref().unwrap().number(), Some(0.));
 }
+
+#[test]
+fn embedded_images_survive_writers_and_render() {
+    use diacraft_testkit::scenejson_media::{b64, jpeg, png};
+    for (mime, bytes) in [("image/png", png()), ("image/jpeg", jpeg())] {
+        let dir = Dir::new();
+        let mut e = rect("image", 0., 0., 96., 96.);
+        e["type"] = json!("image");
+        e["fileId"] = json!("pic");
+        let scene=serde_json::to_vec(&json!({"type":"excalidraw","version":2,"elements":[e],"files":{"pic":{"mimeType":mime,"dataURL":format!("data:{mime};base64,{}",b64(&bytes))}}})).unwrap();
+        let path = dir.write("image.json", &scene);
+        let mut s = Session::new();
+        run(&mut s, "file.open", json!({"path":path}));
+        for ext in ["diacraft", "vsdx", "odg"] {
+            let out = dir.path(&format!("image.{ext}"));
+            run(&mut s, "file.save_as", json!({"path":out}));
+            let mut r = Session::new();
+            run(&mut r, "file.open", json!({"path":out}));
+            let sh = r.document().unwrap().pages.get(0).unwrap().shapes.get(0).unwrap();
+            assert_eq!(sh.foreign.as_ref().unwrap().picture.as_ref().unwrap().bytes.as_ref(), bytes);
+        }
+        let out = dir.path("image.png");
+        run(&mut s, "file.export", json!({"path":out,"page":1}));
+        let encoded = std::fs::read(out).unwrap();
+        let mut reader = png::Decoder::new(std::io::Cursor::new(encoded)).read_info().unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let frame = reader.next_frame(&mut pixels).unwrap();
+        let stride = frame.color_type.samples();
+        let at = ((frame.height / 2 * frame.width + frame.width / 2) as usize) * stride;
+        let rgb = &pixels[at..at + 3];
+        if mime == "image/png" {
+            assert_eq!(rgb, [30, 120, 210]);
+        } else {
+            assert!(rgb.iter().all(|v| (i16::from(*v) - 128).abs() < 4), "{rgb:?}");
+        }
+    }
+}

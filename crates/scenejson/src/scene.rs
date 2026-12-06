@@ -26,6 +26,12 @@ pub(crate) struct BoundElement {
 #[derive(Debug, Deserialize)]
 pub(crate) struct Element {
     pub id: String,
+    #[serde(default, rename = "fileId")]
+    pub file: Option<String>,
+    #[serde(default)]
+    pub scale: Vec<f64>,
+    #[serde(default)]
+    pub crop: Setting,
     #[serde(default, rename = "containerId")]
     pub container: Option<String>,
     #[serde(default, rename = "boundElements")]
@@ -129,6 +135,16 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                         })?;
                     }
                 }
+                if key == "scale" {
+                    let mut count = 0;
+                    json::array(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, |_| {
+                        count += 1;
+                        if count > 2 {
+                            return Err(ImportError::limit());
+                        }
+                        Ok(())
+                    })?;
+                }
                 if key == "pressures" {
                     let mut count = 0usize;
                     json::array(raw.get(span.clone()).ok_or_else(ImportError::malformed)?, |_| {
@@ -181,7 +197,7 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                     })?;
                 }
                 let max = if key == "id" { budget.limits.max_id_bytes.min(256) } else { 256 };
-                if matches!(key, "id" | "type" | "containerId") && span.len() > max.saturating_mul(6).saturating_add(2) {
+                if matches!(key, "id" | "type" | "containerId" | "fileId") && span.len() > max.saturating_mul(6).saturating_add(2) {
                     return Err(ImportError::limit());
                 }
                 let cap = if matches!(key, "text" | "originalText" | "link") {
@@ -225,6 +241,9 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
             }
             if !ids.insert(e.id.clone()) {
                 return Err(ImportError::new(ErrorKind::DuplicateId, "scenejson_duplicate_id", "the scene contains a duplicate element ID"));
+            }
+            if e.file.as_ref().is_some_and(|s| s.len() > budget.limits.max_id_bytes.min(256)) {
+                return Err(ImportError::limit());
             }
             if e.container.as_ref().is_some_and(|s| s.len() > budget.limits.max_id_bytes.min(256))
                 || e.bound.iter().flatten().any(|v| v.id.len() > budget.limits.max_id_bytes.min(256) || v.kind.len() > 256)

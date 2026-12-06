@@ -12,3 +12,7 @@ mod text;
 mod labels;
 
 mod freehand;
+
+mod images;
+
+mod image_memory;

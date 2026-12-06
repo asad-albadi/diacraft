@@ -3,6 +3,7 @@ mod cells;
 mod connectors;
 mod freehand;
 mod groups;
+pub(crate) mod images;
 mod labels;
 mod shapes;
 mod styles;
@@ -16,7 +17,7 @@ use crate::{
 use diacraft_doc::Document;
 use std::sync::Arc;
 
-pub(crate) fn build(scene: Scene, budget: &mut Budget<'_>) -> Result<Document, ImportError> {
+pub(crate) fn build(scene: Scene, media: images::MediaTable, budget: &mut Budget<'_>) -> Result<Document, ImportError> {
     budget.model(65536)?;
     let mut doc = Document::new_blank();
     let mut bounds = None;
@@ -44,7 +45,9 @@ pub(crate) fn build(scene: Scene, budget: &mut Budget<'_>) -> Result<Document, I
         }
         let id = u32::try_from(at).map_err(|_| ImportError::limit())?.checked_add(1).ok_or_else(ImportError::limit)?;
         made.try_reserve(1).map_err(|_| crate::scene::memory())?;
-        made.push(if e.kind == "freedraw" || freehand::closed(e) {
+        made.push(if e.kind == "image" {
+            images::build(e, id, &place, &media, budget)?
+        } else if e.kind == "freedraw" || freehand::closed(e) {
             freehand::build(e, id, &place, budget)?
         } else if connectors::is_linear(e) {
             connectors::build(e, id, &place, budget)?

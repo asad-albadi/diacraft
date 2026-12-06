@@ -1684,8 +1684,11 @@ version = "0.2.5"
 dependencies = [
  "diacraft-calc",
  "diacraft-doc",
+ "png",
  "serde",
  "serde_json",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -1724,6 +1727,7 @@ dependencies = [
  "diacraft-native",
  "diacraft-vsdx",
  "flate2",
+ "png",
  "proptest",
  "serde_json",
 ]

@@ -109,8 +109,12 @@ pub fn read_counted(bytes: &[u8], limits: &Limits, work: &mut ReadWork) -> Resul
     let outcome = (|| {
         budget.charge(count.checked_mul(8).ok_or_else(ImportError::limit)?, count.checked_mul(3).ok_or_else(ImportError::limit)?)?;
         let scene = scene::decode(json::clean(bytes), &mut budget)?;
-        model::build(scene, &mut budget)
+        let media = model::images::decode_referenced(json::clean(bytes), &scene, &mut budget)?;
+        model::build(scene, media, &mut budget)
     })();
     *work = budget.report.work.clone();
     outcome.map(|doc| Read { doc, report: budget.report })
 }
+
+#[cfg(kani)]
+mod kani_proofs;

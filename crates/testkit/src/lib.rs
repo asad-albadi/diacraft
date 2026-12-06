@@ -16,3 +16,5 @@ pub mod package;
 pub mod scenejson;
 pub mod strategies;
 pub mod theme;
+
+pub mod scenejson_media;
