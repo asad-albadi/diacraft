@@ -15,8 +15,14 @@ pub(super) fn resolve(scene: &Scene, b: &mut Budget<'_>) -> Result<LabelPlan, Im
     for (i, e) in scene.elements.iter().enumerate().filter(|(_, e)| !e.deleted) {
         b.charge(1, 512)?;
         ids.insert(e.id.as_str(), i);
+    }
+    for (i, e) in scene.elements.iter().enumerate().filter(|(_, e)| !e.deleted) {
         for r in e.bound.iter().flatten().filter(|r| r.kind == "text") {
-            b.charge(1, 256)?;
+            b.charge(u64::from(ids.len().max(1).ilog2()) + 1, 256)?;
+            if !ids.get(r.id.as_str()).and_then(|i| scene.elements.get(*i)).is_some_and(|target| target.kind == "text") {
+                b.note("label_inconsistent", &r.id)?;
+                continue;
+            }
             if let Some(old) = reverse.insert(r.id.as_str(), i)
                 && old != i
             {
@@ -61,7 +67,7 @@ pub(super) fn apply(scene: &Scene, shapes: &mut [Shape], plan: LabelPlan, place:
         let target = scene.elements.get(owner).ok_or_else(ImportError::malformed)?;
         let p = place.map(Point { x: e.x + e.width * 0.5, y: e.y + e.height * 0.5 })?;
         let id = shapes.get(*positions.get(&owner).ok_or_else(ImportError::malformed)?).ok_or_else(ImportError::malformed)?.id;
-        let (point, offset) = if super::connectors::is_linear(target) {
+        let point = if super::connectors::is_linear(target) {
             let mut points = Vec::new();
             b.charge(1, u64::try_from(target.points.len()).map_err(|_| ImportError::limit())?.saturating_mul(32))?;
             for v in &target.points {
@@ -119,8 +125,11 @@ pub(super) fn apply(scene: &Scene, shapes: &mut [Shape], plan: LabelPlan, place:
                 }
             }
             let normal = -(p.x - anchor.x) * tangent.y + (p.y - anchor.y) * tangent.x;
-            let remaining = Point { x: p.x - anchor.x + normal * tangent.y, y: p.y - anchor.y - normal * tangent.x };
-            (format!("PAR(POINTALONGPATH(Sheet.{id}!Geometry1.Path,{t:.17},{normal:.17}))"), remaining)
+            let along = (p.x - anchor.x) * tangent.x + (p.y - anchor.y) * tangent.y;
+            let path = format!("POINTALONGPATH(Sheet.{id}!Geometry1.Path,{t:.17},{normal:.17})");
+            let angle = format!("ANGLEALONGPATH(Sheet.{id}!Geometry1.Path,{t:.17})");
+            // Both offsets belong to the owner frame, so rotation and reparenting carry them together.
+            format!("PAR(PNT(PNTX({path})+({along:.17})*COS({angle}),PNTY({path})+({along:.17})*SIN({angle})))")
         } else {
             let (sin, cos) = target.angle.sin_cos();
             let (dx, dy) = (e.x + e.width * 0.5 - target.x - target.width * 0.5, e.y + e.height * 0.5 - target.y - target.height * 0.5);
@@ -130,12 +139,12 @@ pub(super) fn apply(scene: &Scene, shapes: &mut [Shape], plan: LabelPlan, place:
                 b.note("label_detached", &e.id)?;
                 continue;
             }
-            (format!("PAR(PNT(Sheet.{id}!Width*{u:.17},Sheet.{id}!Height*{:.17}))", 1. - v), Point { x: 0., y: 0. })
+            format!("PAR(PNT(Sheet.{id}!Width*{u:.17},Sheet.{id}!Height*{:.17}))", 1. - v)
         };
         let shape = shapes.get_mut(*positions.get(&label).ok_or_else(ImportError::malformed)?).ok_or_else(ImportError::malformed)?;
         let sheet = Arc::make_mut(&mut shape.sheet);
-        formula(&mut sheet.cells, "PinX", &format!("PNTX({point})+{:.17}", offset.x), p.x, b)?;
-        formula(&mut sheet.cells, "PinY", &format!("PNTY({point})+{:.17}", offset.y), p.y, b)?;
+        formula(&mut sheet.cells, "PinX", &format!("PNTX({point})"), p.x, b)?;
+        formula(&mut sheet.cells, "PinY", &format!("PNTY({point})"), p.y, b)?;
         b.note("label_approximated", &e.id)?;
     }
     Ok(())

@@ -181,12 +181,16 @@ fn plan_one(reader: &Reader<'_>, item: &Lift, glued: &HashSet<(u32, bool)>, plan
 /// Only a known parent-coordinate projection adjusts itself when reparented. A frame call in
 /// an inactive IF arm, a string or arbitrary scalar arithmetic says nothing about the result's frame.
 fn parent_coordinate_pin(formula: &FormulaSlot, name: &str) -> bool {
+    parent_coordinate_point(formula, name).is_some()
+}
+
+pub(super) fn parent_coordinate_point<'a>(formula: &'a FormulaSlot, name: &str) -> Option<&'a diacraft_formula::Expr> {
     use diacraft_formula::{BinaryOp, Expr};
     let FormulaSlot::Local(formula) = formula else {
-        return false;
+        return None;
     };
     let Ok(expr) = &formula.ast else {
-        return false;
+        return None;
     };
     let literal = |e: &Expr| matches!(e, Expr::Number(_)) || matches!(e, Expr::Unary(_, v) if matches!(v.as_ref(), Expr::Number(_)));
     let expr = match expr {
@@ -194,15 +198,21 @@ fn parent_coordinate_pin(formula: &FormulaSlot, name: &str) -> bool {
         other => other,
     };
     let Expr::Call(component) = expr else {
-        return false;
+        return None;
     };
     if !component.qualifiers.is_empty() || !component.is(if name == "PinX" { "PNTX" } else { "PNTY" }) {
-        return false;
+        return None;
     }
     let [Some(Expr::Call(parent))] = component.args.as_slice() else {
-        return false;
+        return None;
     };
-    parent.qualifiers.is_empty() && parent.is("PAR") && matches!(parent.args.as_slice(), [Some(_)])
+    if !parent.qualifiers.is_empty() || !parent.is("PAR") {
+        return None;
+    }
+    let [Some(point)] = parent.args.as_slice() else {
+        return None;
+    };
+    Some(point)
 }
 
 /// Carries shapes to the frames they are to be in: writes the cells that change, as a drag writes them. `glued` says which

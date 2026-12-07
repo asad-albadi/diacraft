@@ -556,6 +556,73 @@ fn duplicated_coloured_pages_resize_their_backgrounds_independently() {
     assert_eq!(background_size(&s, 1), (1., 1.));
 }
 
+fn scene_with_offset_label(kind: &str) -> Session {
+    let dir = Dir::new();
+    let mut label = rect("label", 132., if kind == "arrow" { -12. } else { 36. }, 24., 24.);
+    label["type"] = json!("text");
+    label["text"] = json!("label");
+    label["containerId"] = json!("owner");
+    let mut owner = rect("owner", 0., 0., 96., if kind == "arrow" { 0. } else { 96. });
+    owner["type"] = json!(kind);
+    if kind == "arrow" {
+        owner["points"] = json!([[0, 0], [96, 0]]);
+    }
+    let path = dir.write("offset.json", &encoded(&[label, owner]));
+    let mut s = Session::new();
+    run(&mut s, "file.open", json!({"path":path}));
+    s
+}
+fn scene_world_pin(s: &Session, id: u32) -> (f64, f64) {
+    fn walk(shapes: &diacraft_doc::ShapeList, id: u32, origin: (f64, f64), angle: f64) -> Option<(f64, f64)> {
+        for shape in shapes {
+            let n = |key| shape.sheet.cells.get(key).and_then(|c| c.value.as_ref()).and_then(|v| v.number()).unwrap_or(0.);
+            let (sin, cos) = angle.sin_cos();
+            let pin = (origin.0 + n("PinX") * cos - n("PinY") * sin, origin.1 + n("PinX") * sin + n("PinY") * cos);
+            if shape.id == id {
+                return Some(pin);
+            }
+            let turn = angle + n("Angle");
+            let (sin, cos) = turn.sin_cos();
+            let child_origin = (pin.0 - n("LocPinX") * cos + n("LocPinY") * sin, pin.1 - n("LocPinX") * sin - n("LocPinY") * cos);
+            if let Some(p) = walk(&shape.children, id, child_origin, turn) {
+                return Some(p);
+            }
+        }
+        None
+    }
+    walk(&s.document().unwrap().page(1).unwrap().shapes, id, (0., 0.), 0.).unwrap()
+}
+#[test]
+fn offset_label_rotates_with_its_arrow() {
+    let mut s = scene_with_offset_label("arrow");
+    let label = scene_world_pin(&s, 1);
+    let owner = scene_world_pin(&s, 2);
+    run(&mut s, "shape.rotate", json!({"ids":[2],"angle":90}));
+    let after = scene_world_pin(&s, 1);
+    assert!((after.0 - (owner.0 - label.1 + owner.1)).abs() < 1e-7);
+    assert!((after.1 - (owner.1 + label.0 - owner.0)).abs() < 1e-7);
+}
+#[test]
+fn offset_label_keeps_world_pose_when_rotated_group_is_ungrouped() {
+    let mut s = scene_with_offset_label("arrow");
+    run(&mut s, "shape.group", json!({"ids":[1,2]}));
+    run(&mut s, "shape.rotate", json!({"ids":[3],"angle":90}));
+    let before = scene_world_pin(&s, 1);
+    run(&mut s, "shape.ungroup", json!({"ids":[3]}));
+    let after = scene_world_pin(&s, 1);
+    assert!((after.0 - before.0).abs() < 1e-7 && (after.1 - before.1).abs() < 1e-7, "{before:?} vs {after:?}");
+}
+#[test]
+fn moving_owner_and_label_together_keeps_the_attachment() {
+    for kind in ["rectangle", "arrow"] {
+        let mut s = scene_with_offset_label(kind);
+        let before = scene_world_pin(&s, 1);
+        run(&mut s, "shape.move", json!({"ids":[1,2],"dx":1.,"dy":0.}));
+        run(&mut s, "shape.move", json!({"ids":[2],"dx":1.,"dy":0.}));
+        let after = scene_world_pin(&s, 1);
+        assert!((after.0 - before.0 - 2.).abs() < 1e-7 && (after.1 - before.1).abs() < 1e-7, "{kind}: {before:?} vs {after:?}");
+    }
+}
 #[test]
 fn renumbering_does_not_redirect_imported_page_colour() {
     let dir = Dir::new();
@@ -606,4 +673,50 @@ fn renaming_pages_cannot_steal_a_copied_background() {
     run(&mut s, "page.rename", json!({"id":1,"name":name}));
     run(&mut s, "page.size", json!({"page":id,"width":4.5,"height":5.5}));
     assert_eq!(colour_width(&s, id as u32), 4.5);
+}
+#[test]
+fn a_glued_route_label_keeps_its_attachment_when_both_targets_move() {
+    let dir = Dir::new();
+    let mut label = rect("label", 132., -12., 24., 24.);
+    label["type"] = json!("text");
+    label["text"] = json!("label");
+    label["containerId"] = json!("owner");
+    let mut owner = rect("owner", 0., 0., 96., 0.);
+    owner["type"] = json!("arrow");
+    owner["points"] = json!([[0, 0], [96, 0]]);
+    owner["startBinding"] = json!({"elementId":"left"});
+    owner["endBinding"] = json!({"elementId":"right"});
+    let bytes = encoded(&[label, owner, rect("left", -48., -48., 48., 96.), rect("right", 96., -48., 48., 96.)]);
+    let path = dir.write("glued.json", &bytes);
+    let mut s = Session::new();
+    run(&mut s, "file.open", json!({"path":path}));
+    let before = scene_world_pin(&s, 1);
+    run(&mut s, "shape.move", json!({"ids":[1,2,3,4],"dx":1.,"dy":0.}));
+    run(&mut s, "shape.move", json!({"ids":[3,4],"dx":1.,"dy":0.}));
+    let after = scene_world_pin(&s, 1);
+    assert!((after.0 - before.0 - 2.).abs() < 1e-7 && (after.1 - before.1).abs() < 1e-7, "{before:?} vs {after:?}");
+}
+#[test]
+fn deep_leaf_moves_do_not_pay_for_unmoved_ancestor_prefixes() {
+    let dir = Dir::new();
+    let mut elements = Vec::new();
+    let groups = (0..64).map(|i| format!("g{i}")).collect::<Vec<_>>();
+    for i in 0..100 {
+        let mut label = rect(&format!("t{i}"), i as f64 * 192. + 36., 36., 24., 24.);
+        label["type"] = json!("text");
+        label["text"] = json!("label");
+        label["containerId"] = json!(format!("o{i}"));
+        label["groupIds"] = json!(groups);
+        let mut owner = rect(&format!("o{i}"), i as f64 * 192., 0., 96., 96.);
+        owner["groupIds"] = json!(groups);
+        elements.extend([label, owner]);
+    }
+    let path = dir.write("deep.json", &encoded(&elements));
+    let mut s = Session::new();
+    run(&mut s, "file.open", json!({"path":path}));
+    let before = scene_world_pin(&s, 1);
+    run(&mut s, "shape.move", json!({"ids":(1..=200).collect::<Vec<_>>(),"dx":1.,"dy":0.}));
+    run(&mut s, "shape.move", json!({"ids":[2],"dx":1.,"dy":0.}));
+    let after = scene_world_pin(&s, 1);
+    assert!((after.0 - before.0 - 2.).abs() < 1e-7);
 }

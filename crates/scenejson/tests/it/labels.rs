@@ -106,3 +106,26 @@ fn a_tiny_owner_keeps_the_label_as_finite_free_text() {
         assert!(r.doc.pages.get(0).unwrap().shapes.get(0).unwrap().sheet.cells.get("PinX").unwrap().formula.text().is_none());
     }
 }
+
+#[test]
+fn stale_reverse_claims_do_not_conflict_without_visible_text() {
+    for state in ["missing", "deleted", "nontext"] {
+        let mut a = rect("a", 0., 0., 96., 96.);
+        let mut b = rect("b", 192., 0., 96., 96.);
+        for owner in [&mut a, &mut b] {
+            owner["boundElements"] = json!([{"id":"label","type":"text"}]);
+        }
+        let mut items = vec![a, b];
+        if state != "missing" {
+            let mut t = label("a");
+            if state == "deleted" {
+                t["isDeleted"] = json!(true);
+            } else {
+                t["type"] = json!("rectangle");
+            }
+            items.push(t);
+        }
+        let r = read(&encoded(&items), &Limits::default()).unwrap();
+        assert_eq!(r.report.notes["scenejson_label_inconsistent"].count, 2);
+    }
+}
