@@ -73,3 +73,23 @@ fn a_damaged_png_without_ihdr_is_a_placeholder_not_a_pixel_refusal() {
     let r = read(&scene(&[image("a", "pic")], &bytes, "image/png"), &Limits::default()).unwrap();
     assert_eq!(r.report.notes.get("scenejson_image_unavailable").map(|v| v.count), Some(1));
 }
+
+#[test]
+fn thin_jpeg_scratch_is_admitted_before_decoding() {
+    let mut data = jpeg();
+    let at = data.windows(2).position(|v| v == [255, 192]).unwrap();
+    data[at + 7..at + 9].copy_from_slice(&16384u16.to_be_bytes());
+    let limits = Limits { max_live_bytes: 1 << 20, ..Default::default() };
+    let error = read(&scene(&[image("a", "pic")], &data, "image/jpeg"), &limits).unwrap_err();
+    assert!(error.words.contains("memory"), "{error}");
+}
+#[test]
+fn jpeg_scans_are_funded_before_decoding() {
+    let mut data = jpeg();
+    for _ in 0..200 {
+        data.extend([255, 218]);
+    }
+    let limits = Limits { max_work: 100_000, ..Default::default() };
+    let error = read(&scene(&[image("a", "pic")], &data, "image/jpeg"), &limits).unwrap_err();
+    assert!(error.words.contains("limit"), "{error}");
+}

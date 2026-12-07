@@ -129,7 +129,35 @@ fn dimensions(bytes: &[u8]) -> Option<(&'static str, u32, u32)> {
     }
     None
 }
-fn valid(bytes: &[u8], mime: &str, b: &mut Budget<'_>) -> Result<bool, ImportError> {
+// Conservative bounds for the pinned decoder: four components, padded coefficient planes,
+// row/upsampling buffers (including noncanonical component order), APP copies and output.
+// A thin picture costs more than its visible pixels; each scan can revisit the padded planes.
+fn admit_jpeg(bytes: &[u8], width: u32, height: u32, b: &mut Budget<'_>) -> Result<(), ImportError> {
+    let encoded = u64::try_from(bytes.len()).map_err(|_| ImportError::limit())?;
+    b.charge(encoded, 0)?;
+    // Raw SOS pairs conservatively include markers inside metadata; no scan is missed.
+    let scans = u64::try_from(bytes.windows(2).filter(|pair| *pair == [255, 218]).count()).map_err(|_| ImportError::limit())?.max(1);
+    let (work, scratch) = jpeg_decode_budget(width, height, encoded, scans).ok_or_else(ImportError::limit)?;
+    b.charge(work, scratch)
+}
+
+pub(crate) fn jpeg_decode_budget(width: u32, height: u32, encoded: u64, scans: u64) -> Option<(u64, u64)> {
+    let (w, h) = (u64::from(width), u64::from(height));
+    let pw = w.div_ceil(32).checked_mul(32)?;
+    let ph = h.div_ceil(24).checked_mul(24)?.max(h.div_ceil(32).checked_mul(32)?);
+    let grid = pw.checked_mul(ph)?;
+    let pixels = w.checked_mul(h)?;
+    let scratch = pixels
+        .checked_mul(4)
+        .and_then(|n| n.checked_add(grid.checked_mul(8)?))
+        .and_then(|n| n.checked_add(pw.checked_mul(2304)?))
+        .and_then(|n| n.checked_add(encoded.checked_mul(5)?))
+        .and_then(|n| n.checked_add(256 << 10))?;
+    let work = grid.checked_mul(4).and_then(|n| n.checked_mul(scans.max(1))).and_then(|n| n.checked_add(pixels.checked_mul(16)?))?;
+    Some((work, scratch))
+}
+
+fn valid(bytes: &[u8], mime: &str, dimensions: (u32, u32), b: &mut Budget<'_>) -> Result<bool, ImportError> {
     if mime == "image/png" {
         let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
         decoder.set_ignore_text_chunk(true);
@@ -147,8 +175,20 @@ fn valid(bytes: &[u8], mime: &str, b: &mut Budget<'_>) -> Result<bool, ImportErr
         buf.resize(size, 0);
         Ok(reader.next_frame(&mut buf).is_ok())
     } else {
-        let mut decoder = zune_jpeg::JpegDecoder::new(zune_core::bytestream::ZCursor::new(bytes));
-        Ok(decoder.decode().is_ok())
+        let options = zune_core::options::DecoderOptions::default().jpeg_set_out_colorspace(zune_core::colorspace::ColorSpace::RGBA);
+        let mut decoder = zune_jpeg::JpegDecoder::new_with_options(zune_core::bytestream::ZCursor::new(bytes), options);
+        if decoder.decode_headers().is_err() || decoder.dimensions() != Some((dimensions.0 as usize, dimensions.1 as usize)) {
+            return Ok(false);
+        }
+        let expected = u64::from(dimensions.0).checked_mul(u64::from(dimensions.1)).and_then(|n| n.checked_mul(4)).ok_or_else(ImportError::limit)?;
+        let expected = usize::try_from(expected).map_err(|_| ImportError::limit())?;
+        if decoder.output_buffer_size() != Some(expected) {
+            return Ok(false);
+        }
+        let mut output = Vec::new();
+        output.try_reserve_exact(expected).map_err(|_| memory())?;
+        output.resize(expected, 0);
+        Ok(decoder.decode_into(&mut output).is_ok())
     }
 }
 pub(crate) fn decode_referenced(bytes: &[u8], scene: &Scene, b: &mut Budget<'_>) -> Result<MediaTable, ImportError> {
@@ -219,11 +259,13 @@ pub(crate) fn decode_referenced(bytes: &[u8], scene: &Scene, b: &mut Budget<'_>)
             if total_bytes > b.limits.max_media_bytes.min(64 << 20) {
                 return Err(ImportError::limit());
             }
-            // Includes decoder work buffers and the temporary decoded pixels; encoded model bytes remain held.
-            b.charge(count.saturating_mul(16), count.checked_mul(24).ok_or_else(ImportError::limit)?)?;
-            // A tiny bitmap still needs decoder tables, an inflate window and MCU padding.
-            b.charge(1, 256 << 10)?;
-            if !valid(&data, mime, b)? {
+            // Include decoder scratch before headers or pixels can allocate.
+            if mime == "image/jpeg" {
+                admit_jpeg(&data, w, h, b)?;
+            } else {
+                b.charge(count.saturating_mul(16), count.checked_mul(24).and_then(|n| n.checked_add(256 << 10)).ok_or_else(ImportError::limit)?)?;
+            }
+            if !valid(&data, mime, (w, h), b)? {
                 return Ok(());
             }
             if mime != claimed || file.mime != mime {

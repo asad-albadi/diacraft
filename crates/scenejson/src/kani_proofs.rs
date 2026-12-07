@@ -42,3 +42,23 @@ fn bounded_file_probes_pay_their_comparison_and_lookup_work() {
     assert_eq!(b.report.work.total, b.report.work.comparisons + 1);
     assert_eq!(b.report.work.peak_live_bytes, 0);
 }
+
+// Full two-dimensional nonlinear bounds are expensive for the bit-vector solver.
+// Prove both thin orientations, where visible-pixel pricing previously undercounted padding.
+#[kani::proof]
+fn thin_jpeg_grants_cover_padded_coefficients_and_repeated_scans() {
+    let side: u16 = kani::any();
+    kani::assume(side > 0 && side <= 16384);
+    let n = u64::from(side);
+    let wide = crate::model::images::jpeg_decode_budget(u32::from(side), 1, 16 << 20, 101);
+    let tall = crate::model::images::jpeg_decode_budget(1, u32::from(side), 16 << 20, 101);
+    assert!(wide.is_some() && tall.is_some());
+    if let (Some((wide_work, wide_bytes)), Some((tall_work, tall_bytes))) = (wide, tall) {
+        // Three 4:4:4 i16 coefficient planes need at least 48 bytes per visible pixel
+        // at a one-pixel edge, plus RGBA output, metadata copies and fixed scratch.
+        let floor = n * 52 + 5 * (16 << 20) + (256 << 10);
+        assert!(wide_bytes >= floor && tall_bytes >= floor);
+        assert!(wide_work >= n * (16 + 4 * 101));
+        assert!(tall_work >= n * (16 + 4 * 101));
+    }
+}
