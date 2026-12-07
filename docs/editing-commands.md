@@ -843,7 +843,7 @@ The window sends the commands of "Page setup" and of "Text boxes and the text bl
 | Design, Variants, Colors | `theme.variant {colors, page}`: the colours' variant alone, the styles left as they are |
 | Page Setup dialog, OK | what changed on the tabs, in this order: `page.rename`, `page.type` and `page.background` (Page Properties: Type and Background), `page.size`, `page.orientation` (only when the orientation was chosen in the dialog), `page.scale`, `page.paper`; one command, or one `command.batch` labelled "Page setup" (one undo step). Nothing for what did not change |
 | Page tabs, the plus | `page.add {like}` with the page on view |
-| Page tab menu: Insert, Delete, Rename, Duplicate, Page Setup, Reorder Pages; drag a tab | `page.add {like}` and then the dialog on the new page's Page Properties; `page.delete {id}` (quiet on the only page that is not a background; the status bar says how many pages let go of a background that was deleted); `page.rename {id, name}`; `page.duplicate {id}` (the copy is shown); `window.pageSetup` on Page Size; `window.reorderPages` (it needs two pages that are not backgrounds); `page.move {id, to}` for a drag; `page.move {id, to, renumber}` for each press of Move Up or Move Down |
+| Page tab menu: Insert, Delete, Rename, Duplicate, Page Setup, Reorder Pages; drag a tab | `page.add {like}` and then the dialog on the new page's Page Properties; `page.delete {id}` (quiet on the only page that is not a background; the status bar says how many pages let go of a background that was deleted); `page.rename {id, name}`; `page.duplicate {id}` (the copy is shown; a background directly sized by the source page is copied with an independent size link); `window.pageSetup` on Page Size; `window.reorderPages` (it needs two pages that are not backgrounds); `page.move {id, to}` for a drag; `page.move {id, to, renumber}` for each press of Move Up or Move Down |
 | Insert, New Page, Blank Page | `page.add {like}` with the page on view; the page on view stays, as it does for the plus |
 | Insert, New Page, Background Page | `page.add {background: true, like}` with the page on view, then `page.select` of the new page |
 | Insert, New Page, Duplicate This Page | `page.duplicate {id}` with the page on view; the window shows the copy |
@@ -3980,6 +3980,7 @@ thousands of pages or masters (the reader's own tests hold that), and a Shapes w
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | minor | Document reviewed scene editing and decoder resource safety |
 | 2026-12-06 | minor | Document complete scene JSON mappings, admission and persistent native relationships |
 | 2026-11-29 | minor | Document how replacing a master formula with a numeric literal updates its inheritors. |
 | 2026-11-29 | minor | Record how Replace accounts for owned and inherited text and markup before changing the drawing. |

@@ -14,13 +14,13 @@ The supported envelopes are scene versions 1 and 2 and clipboard envelopes with 
 | Groups | Consistent contiguous memberships become native groups; conflicting or interleaved memberships flatten to preserve drawing order |
 | Lines and arrows | Saved path points become native fixed paths and native line ends; curves use straight segments through the saved points |
 | Bindings | Supported targets receive native connection points at the saved endpoint, including points outside their outline; missing or unsuitable targets leave free ends |
-| Bound text | One editable label peer follows its owner through native geometry formulas; orphan or degenerate-route labels stay free text |
+| Bound text | One editable label peer follows its owner through native geometry formulas, including shared moves, rotation and ungrouping; orphan or degenerate-route labels stay free text |
 | Freehand and closed line polygons | Editable vector paths with resize formulas; pen taps become editable dots using the stroke colour, width and opacity; pressure and smoothing use a clean fixed-width approximation |
 | Embedded PNG and JPEG pictures | Bounded validated pixels, original encoded media and shared media objects; placement, rotation and flips remain editable |
 | Crops and picture opacity | Crops show the whole embedded picture in its saved frame; separate picture opacity is not applied, while embedded pixel alpha survives |
 | Frames | Editable named boundary shapes; safe contiguous memberships group, while nested, conflicting or interleaved memberships stay separate |
 | Frame clipping | Approximated: all source content remains visible, including outside children and crossing arrows. The name uses native shape text rather than an external frame heading |
-| Page colour | A native background page behind the drawing, without a foreground selectable overlay; transparent colour uses the normal paper/export settings and is reported |
+| Page colour | A native background page behind the drawing, following page size with an independent background for a duplicated page; transparent colour uses the normal paper/export settings and is reported |
 | Unknown elements and embeds | Inert editable boxes retaining the type and available display text; no HTML or embedded program executes |
 | Links and locks | Supported HTTP, HTTPS and mail links remain ordinary hyperlinks; unsafe schemes are dropped. Locked shapes stay selectable with editing controls protected |
 
@@ -28,7 +28,7 @@ The import card and command results count approximations and include bounded esc
 
 ## Limits and safety
 
-Inputs are treated as hostile. Admission limits include 64 MiB input, 100,000 elements, 20,000 points per element, one million total points, 64 levels of JSON/group nesting, 1 MiB of text per element and 256-byte IDs. Embedded images have individual and total byte/pixel caps. The reader additionally charges temporary memory, native cells, media and deterministic work; an input below one individual cap may still exceed a combined cap. Callers can lower limits. Work and live-memory grants are checked before allocation; temporary buffers and map comparisons are conservatively priced. Source identity comparisons are charged before insertion, and the remaining index work is reserved before media reference tables are constructed. Visible element bounds are computed once and shared by group planning; `bounds_points` counts their point visits. Decoder scratch is charged even for tiny pictures, and reused media is charged once. These combined allowances can refuse a drawing whose individual fields are below their caps.
+Inputs are treated as hostile. Admission limits include 64 MiB input, 100,000 elements, 20,000 points per element, one million total points, 64 levels of JSON/group nesting, 1 MiB of text per element and 256-byte IDs. Embedded images have individual and total byte/pixel caps. The reader additionally charges temporary memory, native cells, media and deterministic work; an input below one individual cap may still exceed a combined cap. Callers can lower limits. Work and live-memory grants are checked before allocation; temporary buffers and map comparisons are conservatively priced. Source identity comparisons are charged before insertion, and the remaining index work is reserved before media reference tables are constructed. Visible element bounds are computed once and shared by group planning; `bounds_points` counts their point visits. JPEG admission also prices padded coefficient planes, row buffers, metadata and repeated scans before decoding. Unused PNG text and colour-profile metadata are not decoded. Decoder scratch is charged even for tiny pictures, and reused media is charged once. These combined allowances can refuse a drawing whose individual fields are below their caps.
 
 Only referenced embedded PNG/JPEG data URLs are decoded. Remote image addresses, unsupported codecs and damaged images produce reported placeholders; resource exhaustion refuses the whole import. Reader and engine finish admission happen before replacing the current document. A refused open keeps the existing drawing and history.
 
@@ -42,6 +42,7 @@ Use `file.open` through the UI, engine registry or MCP. Command-line `convert` s
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | minor | Document reviewed scene editing and decoder resource safety |
 | 2026-12-07 | minor | Clarify reviewed scene import behaviour and limitations |
 | 2026-12-06 | minor | Clarify editable pen taps, early index funding and shared charged bounds |
 | 2026-12-06 | major | Document native scene mappings and explicit approximation boundaries |

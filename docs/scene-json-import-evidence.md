@@ -84,6 +84,18 @@ Full follow-up `cargo build --workspace --locked` and `cargo xtask ci` passed: 1
 
 The docs now distinguish ordinary Save from explicit Save As, name the coloured-background OpenDocument limitation, describe the browser chooser separately and align the design with the whole-picture crop approximation. Writing scene JSON remains outside this change. Existing geometry/style modules stay separate without introducing a future writer abstraction. Updating against main after 0.2.6 and production acceptance remain pending.
 
+## Code and security review-fix loop
+
+The next three findings were reproduced and corrected: retained-group conflicts are applied after each complete pass, the address-space child test is ignored on macOS like its siblings, and a duplicated page gets an independent size-linked colour background. Independent read-only code and defensive security reviews then found further cases. Their fixes were rechecked until neither review had a remaining confirmed finding in the reviewed changes.
+
+Regression tests cover owner-local arrow-label offsets through rotation/ungrouping, labels moving with owners and glued targets, bounded deep leaf moves, stale claims for absent/deleted/nontext labels, stable page colours across duplication/rename/renumber and numeric-name collisions, and selection helpers that must neither draw nor change real groups. The reader passes 111 tests (110 integration and one unit); the engine scene suite passes 26. Page aliases remain native metadata and edits remain native cell writes; no dependencies or CI workflows were changed.
+
+JPEG validation now admits padded coefficient planes, row buffers, metadata copies and scan work before decoding, verifies header dimensions and reserves the exact RGBA output. The common PNG renderer skips unused text and colour-profile processing. A generated 32 MiB profile previously grew the decoding child's resident peak by 32,936 KiB; the regression now stays below its 16 MiB growth allowance. Its bytes travel over bounded stdin, without a shared temporary file. Five reader Kani harnesses passed. The new harness proves allocation/work lower bounds for both thin JPEG orientations through the supported 16,384-pixel edge at 101 scans; it is not a general proof of the decoder's allocations. The broader decoder prices rest on conservative review of the pinned implementation.
+
+Both rebuilt AddressSanitizer fuzz targets completed 601 seconds without crash/hang/timeout artifacts: 881,111 reader runs (seed 173) and 20,848 relationship runs (seed 174). The rebuilt Linux native app again imported both supplied files privately, saved/reopened native drawings and exported PNG, SVG and PDF. Original hashes stayed unchanged, native-round-trip PNG bytes matched and engine/UI panic counters stayed zero. A generated colour-page copy also kept its colour after independent resizing; its screenshot and export were checked. Native and WASM release builds passed; the WASM module is 20,849,697 bytes, within the 21 MiB budget. Browser runtime acceptance was not repeated in this loop.
+
+Full follow-up `cargo build --workspace --locked` and `cargo xtask ci` passed on the frozen source fingerprint: 19,924 nextest tests passed, 448 skipped, and all 16 CI gates passed with zero skipped gates. Only this evidence Markdown changed afterward, followed by fresh documentation checks. macOS runtime execution and production deployment remain unverified here. Exact clipping/appearance limitations remain as documented. Owner deletion keeps the existing native reference/cache behavior; no new label-detachment policy was introduced. Review did not extend malformed native connection metadata semantics; uncertain co-move cases retain the existing write behavior.
+
 ## Production acceptance
 
 The production About view at `https://diacraft.app/` was inspected separately in Chromium on 2026-12-06: version 0.2.5, build `dev-74c1308`. Git confirms that commit is an ancestor without the scene reader crate. No input files were uploaded. A production page is not evidence that the feature branch is deployed. No push, merge or deployment has been performed. The changed-feature production acceptance remains pending an authorized deployment of a containing build; local-preview success must be recorded separately.
@@ -92,6 +104,7 @@ The production About view at `https://diacraft.app/` was inspected separately in
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-12-07 | minor | Record completed code/security review loops and final frozen-source verification |
 | 2026-12-07 | minor | Record PR review regressions and repeated private native and fuzz checks |
 | 2026-12-06 | minor | Record the independent review, corrected regressions and rebuilt native/web acceptance |
 | 2026-12-06 | major | Record generated tests, resource/proof/fuzz results, native and browser acceptance, and pending production validation |

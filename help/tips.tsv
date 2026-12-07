@@ -24,3 +24,4 @@ window.shapesTips	Shows or hides the name under the pointer on shapes in the Sha
 TextTool	Click a blank part of the page or drag a box, then type at the blinking caret. Leaving the box empty discards it.	text box type label insert caret
 text.box	Adds a text box centred at a place on the page, with a size and its text.	text box add insert label
 shape.set_text	Sets the text of a shape, or replaces a range of its characters, keeping the rest of its formatting.	text label type edit characters
+page.duplicate	Copies the page and its drawing for separate editing. A page-sized colour background follows its own copy when resized.	duplicate copy page background colour resize
