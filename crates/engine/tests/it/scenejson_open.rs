@@ -522,3 +522,88 @@ fn coloured_background_refuses_odg_without_replacing_the_drawing() {
         run(&mut s, "file.save_as", json!({"path":dir.path(&format!("coloured.{ext}"))}));
     }
 }
+
+#[test]
+fn duplicated_coloured_pages_resize_their_backgrounds_independently() {
+    let dir = Dir::new();
+    let input = serde_json::to_vec(&json!({"type":"excalidraw","version":2,
+        "elements":[rect("a",0.,0.,96.,48.)], "appState":{"viewBackgroundColor":"#123456"}}))
+    .unwrap();
+    let path = dir.write("coloured.json", &input);
+    let mut s = Session::new();
+    run(&mut s, "file.open", json!({"path":path}));
+    run(&mut s, "page.size", json!({"page":1,"width":2.5,"height":3.5}));
+    let copy = run(&mut s, "page.duplicate", json!({"id":1}))["id"].as_u64().unwrap() as u32;
+    run(&mut s, "page.size", json!({"page":1,"width":1.,"height":1.}));
+    fn background_size(s: &Session, page: u32) -> (f64, f64) {
+        let back = &s.document().unwrap().background_chain(page)[0];
+        let sheet = &back.shapes.get(0).unwrap().sheet;
+        let value = |key| sheet.cells.get(key).unwrap().value.as_ref().unwrap().number().unwrap();
+        (value("Width"), value("Height"))
+    }
+    assert_eq!(background_size(&s, copy), (2.5, 3.5));
+    assert_eq!(background_size(&s, 1), (1., 1.));
+    run(&mut s, "page.size", json!({"page":copy,"width":4.5,"height":5.5}));
+    assert_eq!(background_size(&s, copy), (4.5, 5.5));
+    assert_eq!(background_size(&s, 1), (1., 1.));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(background_size(&s, copy), (2.5, 3.5));
+    run(&mut s, "edit.redo", json!({}));
+    let saved = dir.path("copies.diacraft");
+    run(&mut s, "file.save_as", json!({"path":saved}));
+    run(&mut s, "file.open", json!({"path":saved}));
+    assert_eq!(background_size(&s, copy), (4.5, 5.5));
+    assert_eq!(background_size(&s, 1), (1., 1.));
+}
+
+#[test]
+fn renumbering_does_not_redirect_imported_page_colour() {
+    let dir = Dir::new();
+    let input = serde_json::to_vec(&json!({"type":"excalidraw","version":2,
+        "elements":[rect("a",0.,0.,96.,48.)],"appState":{"viewBackgroundColor":"#123456"}}))
+    .unwrap();
+    let mut s = Session::new();
+    let path = dir.write("colour.json", &input);
+    run(&mut s, "file.open", json!({"path":path}));
+    run(&mut s, "page.size", json!({"page":1,"width":2.5,"height":3.5}));
+    let added = run(&mut s, "page.add", json!({}))["id"].as_u64().unwrap();
+    run(&mut s, "page.move", json!({"id":added,"to":0,"renumber":true}));
+    run(&mut s, "page.size", json!({"page":1,"width":4.5,"height":5.5}));
+    let back = &s.document().unwrap().background_chain(1)[0];
+    let n = |key| back.shapes.get(0).unwrap().sheet.cells.get(key).unwrap().value.as_ref().unwrap().number().unwrap();
+    assert_eq!((n("Width"), n("Height")), (4.5, 5.5));
+}
+
+fn colour_scene_for_aliases() -> Session {
+    let dir = Dir::new();
+    let bytes = serde_json::to_vec(
+        &json!({"type":"excalidraw","version":2,"elements":[rect("a",0.,0.,96.,48.)],"appState":{"viewBackgroundColor":"#123456"}}),
+    )
+    .unwrap();
+    let path = dir.write("alias.json", &bytes);
+    let mut s = Session::new();
+    run(&mut s, "file.open", json!({"path":path}));
+    s
+}
+fn colour_width(s: &Session, page: u32) -> f64 {
+    s.document().unwrap().background_chain(page)[0].shapes.get(0).unwrap().sheet.cells.get("Width").unwrap().value.as_ref().unwrap().number().unwrap()
+}
+#[test]
+fn adding_a_numeric_page_name_cannot_steal_an_imported_background() {
+    let mut s = colour_scene_for_aliases();
+    let added = run(&mut s, "page.add", json!({"name":"1"}))["id"].as_u64().unwrap();
+    run(&mut s, "page.move", json!({"id":added,"to":0}));
+    run(&mut s, "page.size", json!({"page":1,"width":4.5,"height":5.5}));
+    assert_eq!(colour_width(&s, 1), 4.5);
+}
+#[test]
+fn renaming_pages_cannot_steal_a_copied_background() {
+    let mut s = colour_scene_for_aliases();
+    let copy = run(&mut s, "page.duplicate", json!({"id":1}));
+    let id = copy["id"].as_u64().unwrap();
+    let name = copy["name"].as_str().unwrap();
+    run(&mut s, "page.rename", json!({"id":id,"name":"Copied"}));
+    run(&mut s, "page.rename", json!({"id":1,"name":name}));
+    run(&mut s, "page.size", json!({"page":id,"width":4.5,"height":5.5}));
+    assert_eq!(colour_width(&s, id as u32), 4.5);
+}
