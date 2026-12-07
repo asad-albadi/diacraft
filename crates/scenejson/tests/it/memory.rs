@@ -22,6 +22,10 @@ fn retained_price_covers_strings_maps_points_and_formulas() {
 }
 #[test]
 #[cfg(unix)]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "macOS cannot limit a process's address space (`ulimit -v` fails there), and this test runs its child under that limit"
+)]
 fn constrained_child_refuses_before_large_pixel_allocation() {
     const FLAG: &str = "DIACRAFT_SCENE_MEMORY_CHILD";
     if std::env::var_os(FLAG).is_some() {
