@@ -280,6 +280,8 @@ pub(crate) fn decode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<Scene, Imp
                 Ok(())
             })?;
             let mut e: Element = serde_json::from_slice(raw).map_err(|_| ImportError::malformed())?;
+            // Selection rectangles are editor helpers, not drawing content. Identity and budgets still apply.
+            e.deleted |= e.kind == "selection";
             if e.id.is_empty() || e.id.len() > budget.limits.max_id_bytes.min(256) || e.kind.len() > 256 {
                 return Err(ImportError::limit());
             }

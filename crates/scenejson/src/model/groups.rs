@@ -35,6 +35,10 @@ pub(super) fn plan(scene: &Scene, world_bounds: &[Option<Bounds>], b: &mut Budge
     let mut edges = BTreeSet::new();
     let mut order = 0usize;
     for (element, e) in scene.elements.iter().enumerate() {
+        // Transient selection helpers have no hierarchy; real deleted elements still validate theirs.
+        if e.kind == "selection" {
+            continue;
+        }
         let bounds = world_bounds.get(element).copied().ok_or_else(ImportError::malformed)?;
         b.charge(1, 512)?;
         let mut chain = Vec::new();
@@ -118,14 +122,19 @@ pub(super) fn plan(scene: &Scene, world_bounds: &[Option<Bounds>], b: &mut Budge
                 b.charge(1, 0)?;
                 let parent = chain.get(at + 1).copied();
                 let seen = parents.get_mut(index).ok_or_else(ImportError::malformed)?;
-                if let Some(previous) = seen {
-                    if *previous != parent {
-                        groups.get_mut(index).ok_or_else(ImportError::malformed)?.broken = true;
-                        changed = true;
-                    }
+                if let Some((previous, conflict)) = seen {
+                    *conflict |= *previous != parent;
                 } else {
-                    *seen = Some(parent);
+                    *seen = Some((parent, false));
                 }
+            }
+        }
+        // Every chain in this pass must see the same retained hierarchy.
+        b.charge(u64::try_from(groups.len()).map_err(|_| ImportError::limit())?, 0)?;
+        for (group, seen) in groups.iter_mut().zip(&parents) {
+            if seen.is_some_and(|(_, conflict)| conflict) {
+                group.broken = true;
+                changed = true;
             }
         }
         if !changed {

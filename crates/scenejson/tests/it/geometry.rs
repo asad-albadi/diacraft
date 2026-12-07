@@ -77,3 +77,17 @@ fn warning_examples_remain_bounded_after_escaping() {
     let case = r.report.notes.get("scenejson_element_approximated").unwrap().cases.first().unwrap();
     assert!(case.chars().count() <= 120, "{}", case.chars().count());
 }
+
+#[test]
+fn selection_helpers_do_not_draw_or_change_page_fit() {
+    let visible = rect("r", 0., 0., 96., 48.);
+    let mut helper = rect("helper", 10000., 10000., 1000., 1000.);
+    helper["type"] = serde_json::json!("selection");
+    let r = read(&encoded(&[visible.clone(), helper]), &Limits::default()).unwrap();
+    let plain = read(&encoded(&[visible]), &Limits::default()).unwrap();
+    assert_eq!(r.doc.pages.get(0).unwrap().shapes.len(), 1);
+    for key in ["PageWidth", "PageHeight"] {
+        assert_eq!(page_number(&r.doc, key), page_number(&plain.doc, key));
+    }
+    assert!(!r.report.notes.contains_key("scenejson_element_approximated"));
+}

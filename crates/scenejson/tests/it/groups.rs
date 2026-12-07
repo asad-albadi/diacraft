@@ -109,3 +109,30 @@ fn completed_group_parents_still_count_toward_depth() {
         assert!(error.words.contains("limit"), "{error}");
     }
 }
+
+#[test]
+fn flattening_conflicting_parents_preserves_consistent_descendants() {
+    let a = grouped("a", 0., &["B", "A"]);
+    let b = grouped("b", 96., &["C", "B", "A", "P"]);
+    let c = grouped("c", 192., &["C", "B", "A", "P"]);
+    fn groups(shapes: &diacraft_doc::ShapeList) -> usize {
+        shapes.iter().map(|s| usize::from(s.kind == ShapeType::Group) + groups(&s.children)).sum()
+    }
+    for items in [[a.clone(), b.clone(), c.clone()], [b, c, a]] {
+        let r = read(&encoded(&items), &Limits::default()).unwrap();
+        r.doc.validate().unwrap();
+        assert_eq!(groups(&r.doc.pages.get(0).unwrap().shapes), 2, "C and P must remain editable groups");
+        assert_eq!(positions(&r).len(), 3);
+        assert_eq!(r.report.notes["scenejson_group_flattened"].count, 2);
+    }
+}
+
+#[test]
+fn selection_helpers_cannot_change_visible_group_membership() {
+    let mut helper = grouped("helper", 10000., &["g", "h"]);
+    helper["type"] = json!("selection");
+    let r = read(&encoded(&[grouped("a", 0., &["g"]), helper, grouped("b", 192., &["g"])]), &Limits::default()).unwrap();
+    assert_eq!(r.doc.pages.get(0).unwrap().shapes.len(), 1);
+    assert_eq!(r.doc.pages.get(0).unwrap().shapes.get(0).unwrap().kind, ShapeType::Group);
+    assert!(!r.report.notes.contains_key("scenejson_group_flattened"));
+}
